@@ -1,0 +1,5509 @@
+----- FILE: global.R -----
+# global.R
+pkgs <- c("shiny","bs4Dash","bslib","htmltools", "kbretrieveR", 
+"ellmer", "jsonlite", "glue", "markdown", "uuid", 
+"paws.storage", "paws.machine.learning", "DT", "shinychat", 
+"shinyjs", "routerchainR", "polite", "httr2")
+invisible(lapply(pkgs, function(p){
+  if (!requireNamespace(p, quietly = TRUE)) stop(sprintf("Package '%s' is required.", p))
+  library(p, character.only = TRUE)
+}))
+if (dir.exists("modules")) for (f in list.files("modules", pattern="\\.R$", full.names=TRUE)) source(f, local=TRUE)
+
+
+# TODO
+
+# THIS IS A DEMO AND I'M FAKING THE CONNECTION TO THREE 
+
+usable_models <- c(
+"anthropic.claude-3-haiku-20240307-v1:0", # TINY
+"us.anthropic.claude-3-5-haiku-20241022-v1:0", # SMALL
+"anthropic.claude-3-5-sonnet-20240620-v1:0", # MEDIUM
+"us.anthropic.claude-sonnet-4-20250514-v1:0", # Preferred
+"us.anthropic.claude-opus-4-20250514-v1:0", # Large
+"us.anthropic.claude-opus-4-1-20250805-v1:0") # LARGEest
+
+
+
+model_label_map <- c(
+  "Anthropic Claude 3 Haiku (2024-03-07)"    = "anthropic.claude-3-haiku-20240307-v1:0",
+  "Anthropic Claude 3.5 Haiku (2024-10-22)"  = "us.anthropic.claude-3-5-haiku-20241022-v1:0",
+  "Anthropic Claude 3.5 Sonnet (2024-06-20)" = "anthropic.claude-3-5-sonnet-20240620-v1:0",
+  "Anthropic Claude 4 Sonnet (2025-05-14)"   = "us.anthropic.claude-sonnet-4-20250514-v1:0",
+  "Anthropic Claude 4 Opus (2025-05-14)"     = "anthropic.claude-4-opus-20250514-v1:0",
+  "Anthropic Claude Opus 4.1 (2025-08-05)"      = "us.anthropic.claude-opus-4-1-20250805-v1:0"
+
+)
+
+# this works
+# usable_models <- c(
+# "anthropic.claude-3-haiku-20240307-v1:0", # TINY
+# "us.anthropic.claude-3-5-haiku-20241022-v1:0", # SMALL
+# "anthropic.claude-3-5-sonnet-20240620-v1:0", # MEDIUM
+# "us.anthropic.claude-opus-4-1-20250805-v1:0") # LARGE
+
+
+# Default model when no other is specified
+default_fallback_model <- "anthropic.claude-3-5-sonnet-20240620-v1:0"
+
+
+# I think I can delete this - commenting out 27Sept2025
+# default_models <- c(
+#   "anthropic.claude-3-5-sonnet-20240620-v1:0",
+#   "anthropic.claude-3-5-haiku-20241022-v1:0",
+#   "anthropic.claude-3-haiku-20240307-v1:0",
+#   "anthropic.claude-4-opus-20250514-v1:0",
+#   "anthropic.claude-4-sonnet-20250514-v1:0",
+#   "us.anthropic.claude-opus-4-1-20250805-v1:0"
+# )
+
+
+# this works
+# model_label_map <- c(
+#   "Anthropic Claude 3.5 Sonnet (2024-06-20)" = "anthropic.claude-3-5-sonnet-20240620-v1:0",
+#   "Anthropic Claude 3.5 Haiku (2024-10-22)"  = "us.anthropic.claude-3-5-haiku-20241022-v1:0",
+#   "Anthropic Claude 3 Haiku (2024-03-07)"    = "anthropic.claude-3-haiku-20240307-v1:0",
+#   "Anthropic Claude 4 Opus (2025-05-14)"     = "anthropic.claude-4-opus-20250514-v1:0",
+#   "Anthropic Claude 4 Sonnet (2025-05-14)"   = "anthropic.claude-4-sonnet-20250514-v1:0",
+#   "Anthropic Claude Opus 4.1 (2025-08-05)"      = "us.anthropic.claude-opus-4-1-20250805-v1:0"
+# )
+
+model_choices <- usable_models
+aws_region <- Sys.getenv("AWS_DEFAULT_REGION", unset = "us-east-1")
+kb_id      <- Sys.getenv("AWS_KB_ID", unset = "")
+ds_id      <- Sys.getenv("AWS_DS_ID", unset = "")
+kb_bucket  <- Sys.getenv("KB_BUCKET",  unset = "")
+
+# Theme colors -------
+NEPC_PRIMARY   <- "#003366"
+NEPC_SECONDARY <- "#0066CC"
+NEPC_ACCENT    <- "#FF6B35"
+NEPC_DARK      <- "#1A1A1A"
+NEPC_LIGHT     <- "#FFFFFF"
+NEPC_GRAY      <- "#F5F5F5"
+NEPC_FONT      <- "'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif"
+
+nepc_theme <- bs_theme(version=5, bootswatch="flatly",
+  primary=NEPC_PRIMARY, secondary=NEPC_SECONDARY, base_font=NEPC_FONT)
+
+landingPage <- function(){
+  tagList(
+    tags$section(class="hero",
+      div(class="hero-overlay",
+        div(class="hero-center",
+          h1(class="hero-title","Data Science in a Box"),
+          div(class="hero-underline"),
+          p(class="hero-subtitle","Brought to you by ProCogia")
+        )
+      )
+    ),
+    tags$section(class="mission container text-center",
+      h2(class="mission-title","AI-Powered Investment Consulting Platform"),
+      p(class="mission-text","A comprehensive environment that combines NEPC's traditional investment consulting expertise with advanced AI capabilities, featuring multiple LLM models, document retrieval systems, and interactive analytics."),
+      p(class="mission-text","This application integrates NEPC Posit applications hosted on Connect with all these AI tools in a single seamless experience that can be managed through existing identity management. The platform combines AWS Bedrock AI services, knowledge base search, and real-time chat functionality to deliver intelligent investment insights and data-driven consulting solutions.")
+    ),
+
+    tags$section(class="kpi-strip container"),
+    
+    # MODIFIED SECTION: Portfolio Analysis boxes with light grey background and centered text
+    tags$section(class="portfolio-section container text-center",
+      h2(class="section-title", "Portfolio Analysis and Management System"),
+      div(class="row g-4 justify-content-center mt-4",
+        div(class="col-12 col-md-6 col-lg-3 d-flex justify-content-center",
+          tags$a(href="https://connect.procogia.com/connect/", class="app-link-card text-decoration-none",
+            div(class="card app-card shadow-lg border-0", 
+                style="background: #f8f9fa; border-radius: 12px; transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer;",
+                onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';",
+                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(0,0,0,0.1)';",
+              div(class="card-body d-flex flex-column justify-content-center align-items-center text-center py-4",
+                h4(class="card-title app-title mb-3", style="color: #212529; font-weight: 600; margin: 0; text-align: center;", "CHILL Tools"),
+                p(class="card-text app-description", style="color: #495057; margin: 0; text-align: center;", "Comprehensive investment analysis tools")
+              )
+            )
+          )
+        ),
+        div(class="col-12 col-md-6 col-lg-3 d-flex justify-content-center",
+          tags$a(href="https://connect.procogia.com/connect/", class="app-link-card text-decoration-none",
+            div(class="card app-card shadow-lg border-0", 
+                style="background: #f8f9fa; border-radius: 12px; transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer;",
+                onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';",
+                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(0,0,0,0.1)';",
+              div(class="card-body d-flex flex-column justify-content-center align-items-center text-center py-4",
+                h4(class="card-title app-title mb-3", style="color: #212529; font-weight: 600; margin: 0; text-align: center;", "CHILL Dashboard"),
+                p(class="card-text app-description", style="color: #495057; margin: 0; text-align: center;", "Interactive portfolio monitoring")
+              )
+            )
+          )
+        ),
+        div(class="col-12 col-md-6 col-lg-3 d-flex justify-content-center",
+          tags$a(href="https://connect.procogia.com/connect/", class="app-link-card text-decoration-none",
+            div(class="card app-card shadow-lg border-0", 
+                style="background: #f8f9fa; border-radius: 12px; transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer;",
+                onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';",
+                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(0,0,0,0.1)';",
+              div(class="card-body d-flex flex-column justify-content-center align-items-center text-center py-4",
+                h4(class="card-title app-title mb-3", style="color: #212529; font-weight: 600; margin: 0; text-align: center;", "DC Tool"),
+                p(class="card-text app-description", style="color: #495057; margin: 0; text-align: center;", "Defined contribution plan analytics")
+              )
+            )
+          )
+        ),
+        div(class="col-12 col-md-6 col-lg-3 d-flex justify-content-center",
+          tags$a(href="https://connect.procogia.com/connect/", class="app-link-card text-decoration-none",
+            div(class="card app-card shadow-lg border-0", 
+                style="background: #f8f9fa; border-radius: 12px; transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer;",
+                onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';",
+                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(0,0,0,0.1)';",
+              div(class="card-body d-flex flex-column justify-content-center align-items-center text-center py-4",
+                h4(class="card-title app-title mb-3", style="color: #212529; font-weight: 600; margin: 0; text-align: center;", "CHILL API"),
+                p(class="card-text app-description", style="color: #495057; margin: 0; text-align: center;", "Data integration services")
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+}
+
+----- FILE: ui.R -----
+# ui.R - FIXED VERSION with RAGNAR navigation
+bs4DashPage(
+  freshTheme = nepc_theme,
+  title = "NEPC | Demo",
+  fullscreen = TRUE,
+  header = bs4DashNavbar(
+    skin = "light",
+    border = TRUE,
+    title = bs4DashBrand(
+      title = tags$img(src="nepc-logo.png", height="50px", alt="NEPC Logo"),
+      color = NULL
+    ),
+    tags$ul(class="nav nav-tabs me-auto topnav",
+      tags$li(class="nav-item",
+        tags$a(id="nav-welcome", class="nav-link topnav-link", href="#", "Welcome")
+      ),
+      tags$li(class="nav-item", tags$a(class="nav-link topnav-link", href="https://workbench-procogia.acuna.cloud/", target="_blank", "Posit Workbench")),
+      tags$li(class="nav-item", tags$a(class="nav-link topnav-link", href="https://connect.procogia.com", target="_blank", "Posit Connect")),
+      tags$li(class="nav-item", tags$a(id="nav-nepc-gpt", class="nav-link topnav-link", href="#", "NEPC GPT")),
+      tags$li(class="nav-item", tags$a(id="nav-routed-chat", class="nav-link topnav-link", href="#", "RoutedChat")),
+      tags$li(class="nav-item", tags$a(id="nav-ragnar", class="nav-link topnav-link", href="#", "RAGNAR Demo")),
+      tags$li(class="nav-item", tags$a(id="nav-ai-agent", class="nav-link topnav-link", href="#", "AI Agent")),
+      tags$li(class="nav-item", tags$a(id="nav-chill-query-bot", class="nav-link topnav-link", href="https://connect.procogia.com/chill-query-bot/", target="_blank", "CHILL Query Bot")),
+      tags$li(class="nav-item", tags$a(id="nav-architecture", class="nav-link topnav-link", href="#", "Architecture"))
+    )
+  ),
+  sidebar = bs4DashSidebar(disable = TRUE),
+  body = bs4DashBody(
+    id="body-tabs",
+    tags$head(
+      tags$link(rel="stylesheet", href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap"),
+      tags$link(rel="stylesheet", href="style.css")
+    ),
+    tabsetPanel(id="mainTabs",
+      type = "hidden",
+      tabPanel("Welcome", value="welcome", landingPage()),
+      tabPanel(
+        title  = "NEPC GPT",
+        value  = "nepc_gpt",
+        class  = "nepc-gpt-app",
+        nepc_gpt_ui("nepcgpt1")
+      ),
+      tabPanel(
+        title = "RoutedChat",
+        value = "routed_chat",
+        class = "routed-chat-app",
+        mod_routed_chat_ui("routedchat1")
+      ),
+      tabPanel(
+        title = "AI Agent",
+        value = "ai_agent",
+        class = "ai-agent-app",
+        mod_agent_ui("agent1")
+      ),
+      tabPanel(
+        title = "RAGNAR Demo",
+        value = "ragnar_demo",
+        mod_ragnar_chat_ui("ragnar1")
+      ),
+      tabPanel(
+        title = "Architecture", 
+        value = "design", 
+        class = "design-app",
+        mod_infra_ui("design")
+      )
+    ),
+    tags$script(HTML("
+      document.addEventListener('DOMContentLoaded', function() {
+        var welcomeLink = document.getElementById('nav-welcome');
+        if(welcomeLink){
+          welcomeLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'welcome', {priority: 'event'});
+          });
+        }
+        var gptLink = document.getElementById('nav-nepc-gpt');
+        if(gptLink){
+          gptLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'nepc_gpt', {priority: 'event'});
+          });
+        }
+        var routedChatLink = document.getElementById('nav-routed-chat');
+        if(routedChatLink){
+          routedChatLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'routed_chat', {priority: 'event'});
+          });
+        }
+        // RAGNAR navigation handler - THIS WAS MISSING!
+        var ragnarLink = document.getElementById('nav-ragnar');
+        if(ragnarLink){
+          ragnarLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'ragnar_demo', {priority: 'event'});
+          });
+        }
+        var agentLink = document.getElementById('nav-ai-agent');
+        if(agentLink){
+          agentLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'ai_agent', {priority: 'event'});
+          });
+        }
+        var architectureLink = document.getElementById('nav-architecture');
+        if(architectureLink){
+          architectureLink.addEventListener('click', function(e){
+            e.preventDefault();
+            Shiny.setInputValue('activeTab', 'design', {priority: 'event'});
+          });
+        }
+      });
+    "))
+  ),
+  footer = bs4DashFooter(
+    left = HTML("&copy; NEPC (visual style demo)"),
+    right = HTML("Built with bs4Dash")
+  )
+)
+
+----- FILE: server.R -----
+# server.R
+function(input, output, session){
+  observeEvent(input$activeTab, {
+    updateTabsetPanel(session, "mainTabs", selected = input$activeTab)
+  })
+  
+
+  # NEPC GPT server
+  nepc_gpt_server(id="nepcgpt1", model_choices, model_label_map)
+  
+  # RoutedChat server with shared state
+  r2 <- reactiveValues(
+    client = NULL, connected = FALSE,
+    messages = list(), last_reply = "", retrieval_df = NULL,
+    current_route = "Initializing...", system_prompt = NULL
+  )
+  
+  mod_routed_chat_server("routedchat1", model_choices, aws_region, kb_id, state = r2)
+  mod_agent_server("agent1", model_id = "us.anthropic.claude-sonnet-4-20250514-v1:0")
+  mod_ragnar_chat_server("ragnar1")
+  # mod_image_gen_server("imagegen1", aws_region = aws_region)
+
+  # Render image
+  mod_infra_server("design")
+
+
+
+}
+
+----- FILE: mod_agent.R -----
+# modules/mod_agent.R
+
+mod_agent_ui <- function(id) {
+  ns <- NS(id)
+  
+  tagList(
+    # Custom CSS
+    tags$style(HTML("
+      .agent-container {
+        background: #F8F9FA;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+      
+      .agent-header {
+        background: linear-gradient(135deg, #003366 0%, #0066cc 100%);
+        color: white;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        text-align: center;
+      }
+      
+      .upload-section {
+        background: #FFFFFF;
+        border: 2px dashed #003366;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        text-align: center;
+      }
+      
+      .agent-chat-section {
+        background: #FFFFFF;
+        border: 2px solid #003366;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+        height: 350px;
+      }
+      
+      .agent-table-section {
+        background: #FFFFFF;
+        border: 1px solid #E6E8EC;
+        border-radius: 8px;
+        padding: 15px;
+        max-height: 500px;
+        overflow-y: auto;
+      }
+      
+      .data-summary {
+        background: #E3F2FD;
+        border: 1px solid #BBDEFB;
+        border-radius: 6px;
+        padding: 10px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: #1565C0;
+      }
+      
+      .pipeline-display {
+        background: #F3E5F5;
+        border: 1px solid #E1BEE7;
+        border-radius: 6px;
+        padding: 12px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: #7B1FA2;
+        font-family: monospace;
+        max-height: 100px;
+        overflow-y: auto;
+      }
+      
+      .code-preview {
+        background: #f8f9fa;
+        border: 1px solid #e9ecef;
+        border-radius: 6px;
+        padding: 12px;
+        margin: 10px 0;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      
+      .approval-buttons {
+        display: flex;
+        gap: 10px;
+        margin: 10px 0;
+        justify-content: center;
+      }
+      
+      .btn-execute {
+        background: #28a745;
+        border-color: #28a745;
+        color: white;
+      }
+      
+      .btn-reject {
+        background: #dc3545;
+        border-color: #dc3545;
+        color: white;
+      }
+      
+      .dataset-info {
+        background: #d1ecf1;
+        border: 1px solid #bee5eb;
+        border-radius: 6px;
+        padding: 10px;
+        margin: 10px 0;
+        font-size: 13px;
+        color: #0c5460;
+      }
+    ")),
+    
+    div(class = "agent-container",
+        
+        # Header
+        div(class = "agent-header",
+            h3("AI Data Supermarket", style = "margin: 0; color: white;"),
+            p("Use an AI Assistant to prepare your data", 
+              style = "margin: 5px 0 0 0; opacity: 0.9; color: white;")
+        ),
+        
+        # Data Upload Section
+        div(class = "upload-section",
+            h4("Upload Your Dataset", style = "color: #003366; margin-bottom: 15px;"),
+              helpText("Note: Demo version accept uploaded data, real version would be connected to database"),
+            fileInput(
+              ns("data_file"),
+              label = NULL,
+              accept = c(".csv", ".rds", ".rda", ".rdata"),
+              placeholder = "Choose CSV, RDS, RDA, or RDATA file..."
+            ),
+            div(style = "margin-top: 10px;",
+                strong("Supported formats: "), 
+                ".csv (comma-separated), .rds (R single object), .rda/.rdata (R workspace)"
+            ),
+            # Dataset info
+            uiOutput(ns("dataset_info"))
+        ),
+        
+        # Data table section - full width
+        div(style = "margin-bottom: 20px;",
+            div(style = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;",
+                h4("Dataset", style = "color: #003366; margin: 0;"),
+                conditionalPanel(
+                  condition = sprintf("output['%s'] == true", ns("data_available")),
+                  div(
+                    actionButton(ns("reset_data"), "Reset Data", 
+                               class = "btn btn-outline-secondary btn-sm",
+                               style = "font-size: 12px; margin-right: 10px;"),
+                    actionButton(ns("clear_pipeline"), "Clear Pipeline", 
+                               class = "btn btn-outline-warning btn-sm",
+                               style = "font-size: 12px;"),
+                    downloadButton(ns("download_package"), "Download Package",
+                                 class = "btn btn-success btn-sm",
+                                 style = "font-size: 12px; margin-left: 10px;")
+                  )
+                )
+            ),
+            div(class = "agent-table-section",
+                # Show message when no data uploaded
+                conditionalPanel(
+                  condition = sprintf("output['%s'] == false", ns("data_available")),
+                  div(
+                    style = "text-align: center; padding: 40px; color: #666;",
+                    icon("upload", style = "font-size: 48px; color: #ccc; margin-bottom: 15px;"),
+                    br(),
+                    h5("No Data Loaded", style = "color: #666;"),
+                    p("Upload a CSV, RDS, RDA, or RDATA file above to begin data analysis.")
+                  )
+                ),
+                # Show data table when data exists
+                conditionalPanel(
+                  condition = sprintf("output['%s'] == true", ns("data_available")),
+                  tagList(
+                    DT::dataTableOutput(ns("data_table")),
+                    # Data summary
+                    uiOutput(ns("data_summary")),
+                    # Pipeline display
+                    uiOutput(ns("pipeline_display"))
+                  )
+                )
+            )
+        ),
+        
+        # Chat interface section - full width
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("data_available")),
+          div(
+            h4("Chat with Agent", style = "color: #003366; margin-bottom: 15px;"),
+            div(class = "agent-chat-section",
+                shinychat::chat_ui(
+                  id = ns("agent_chat"),
+                  height = "100%",
+                  width = "100%",
+                  placeholder = "Ask me to analyze your data or just chat..."
+                )
+            ),
+            
+            # Code approval section (hidden by default)
+            conditionalPanel(
+              condition = sprintf("output['%s'] == true", ns("show_approval")),
+              div(
+                style = "background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 15px; margin-top: 10px;",
+                h5("Generated Code:", style = "margin-top: 0; color: #856404;"),
+                div(class = "code-preview",
+                    verbatimTextOutput(ns("pending_code_display"))
+                ),
+                div(
+                  style = "margin-top: 10px;",
+                  strong("This will be added to the pipeline:"), br(),
+                  verbatimTextOutput(ns("pipeline_preview"))
+                ),
+                div(class = "approval-buttons",
+                    actionButton(ns("execute_code"), "Execute", 
+                               class = "btn btn-execute", icon = icon("play")),
+                    actionButton(ns("reject_code"), "Cancel", 
+                               class = "btn btn-reject", icon = icon("times"))
+                )
+              )
+            )
+          )
+        )
+    )
+  )
+}
+mod_agent_server <- function(id, model_id = "us.anthropic.claude-sonnet-4-20250514-v1:0") {
+  moduleServer(id, function(input, output, session) {
+    
+    ns <- session$ns
+    
+    # Store the original data, pipeline operations, and current data
+    original_data <- reactiveVal(NULL)
+    pipeline_operations <- reactiveVal(character(0))
+    current_data <- reactiveVal(NULL)
+    dataset_name <- reactiveVal("No data loaded")
+    column_info <- reactiveVal(NULL)
+    
+    # Store pending code and approval state
+    pending_code <- reactiveVal(NULL)
+    pending_user_message <- reactiveVal(NULL)
+    show_approval <- reactiveVal(FALSE)
+    
+    # Store conversation history for export
+    conversation_history <- reactiveVal(list())
+    
+    # Operation history
+    operation_history <- reactiveVal(list())
+    
+    # Get environment variables
+    kb_id <- Sys.getenv("AWS_KB_ID", unset = "")
+    aws_region <- Sys.getenv("AWS_DEFAULT_REGION", unset = "us-east-1")
+    
+    # Initialize agent client (will be updated when data is loaded)
+    agent_client <- NULL
+    
+    # File upload handler
+    observeEvent(input$data_file, {
+      req(input$data_file)
+      
+      file_path <- input$data_file$datapath
+      file_name <- input$data_file$name
+      file_ext <- tools::file_ext(tolower(file_name))
+      
+      tryCatch({
+        # Load data based on file extension
+        data <- switch(file_ext,
+          "csv" = {
+            # Try to read CSV with different settings
+            tryCatch({
+              read.csv(file_path, stringsAsFactors = FALSE, check.names = FALSE)
+            }, error = function(e1) {
+              tryCatch({
+                read.csv(file_path, stringsAsFactors = FALSE, sep = ";", check.names = FALSE)
+              }, error = function(e2) {
+                read.csv(file_path, stringsAsFactors = FALSE, sep = "\t", check.names = FALSE)
+              })
+            })
+          },
+          "rds" = readRDS(file_path),
+          "rda" = ,
+          "rdata" = {
+            env <- new.env()
+            load(file_path, envir = env)
+            objects <- ls(env)
+            if (length(objects) == 1) {
+              get(objects[1], envir = env)
+            } else {
+              # If multiple objects, try to find a data.frame
+              data_frames <- objects[sapply(objects, function(x) is.data.frame(get(x, envir = env)))]
+              if (length(data_frames) > 0) {
+                get(data_frames[1], envir = env)
+              } else {
+                stop("No data.frame found in .rda/.rdata file")
+              }
+            }
+          }
+        )
+        
+        # Validate that we have a data frame
+        if (!is.data.frame(data)) {
+          if (is.matrix(data)) {
+            data <- as.data.frame(data)
+          } else {
+            stop("Uploaded file does not contain a data.frame")
+          }
+        }
+        
+        # Store the data
+        original_data(data)
+        current_data(data)
+        dataset_name(tools::file_path_sans_ext(file_name))
+        
+        # Analyze column information
+        col_info <- data.frame(
+          Column = names(data),
+          Type = sapply(data, function(x) class(x)[1]),
+          Sample = sapply(data, function(x) {
+            if (is.numeric(x)) {
+              paste(round(head(x[!is.na(x)], 2), 2), collapse = ", ")
+            } else {
+              paste(head(as.character(x[!is.na(x)]), 2), collapse = ", ")
+            }
+          }),
+          stringsAsFactors = FALSE
+        )
+        column_info(col_info)
+        
+        # Reset pipeline
+        pipeline_operations(character(0))
+        
+        # Update AI system prompt with column information
+        update_system_prompt()
+        
+        # Provide feedback
+        shinychat::chat_append(
+          "agent_chat",
+          paste0("Dataset '", dataset_name(), "' loaded successfully! ",
+                 nrow(data), " rows, ", ncol(data), " columns. ",
+                 "Available columns: ", paste(names(data), collapse = ", "),
+                 ". What would you like to do with this data?")
+        )
+        
+      }, error = function(e) {
+        shinychat::chat_append(
+          "agent_chat",
+          paste("Error loading file:", conditionMessage(e))
+        )
+      })
+    })
+    
+    # Dynamic system prompt based on uploaded data
+    update_system_prompt <- function() {
+      if (is.null(original_data())) return()
+      
+      data <- original_data()
+      col_info <- column_info()
+      
+      prompt <- paste(
+        "You are a helpful data analysis assistant. You can both have normal conversations AND help with data analysis.",
+        paste0("The user has uploaded a dataset called '", dataset_name(), "' with ", nrow(data), " rows and ", ncol(data), " columns."),
+        "",
+        "COLUMN INFORMATION:",
+        paste(apply(col_info, 1, function(x) paste(x[1], "(", x[2], "): ", x[3])), collapse = "\n"),
+        "",
+        "IMPORTANT: Determine if the user wants data analysis or just conversation:",
+        "",
+        "FOR DATA ANALYSIS REQUESTS:",
+        "- If the user asks to filter, sort, select, group, summarize, or transform the data",
+        "- Return ONLY a single dplyr operation (no explanations, no markdown)",
+        "- Examples: filter(SEX == 'F'), arrange(desc(AGE)), select(NAME, AGE), mutate(VAR = ifelse(condition...))",
+        "",
+        "FOR GENERAL CONVERSATION:",
+        "- If the user asks questions about the data, wants explanations, or general chat",
+        "- Respond naturally with full sentences and explanations",
+        "- You can discuss the data, explain concepts, answer questions, or chat about anything",
+        "",
+        "Examples:",
+        "User: 'Show me only females' → Response: filter(SEX == 'F')",
+        "User: 'What columns do I have?' → Response: Your dataset has [list columns and explain them]",
+        "User: 'How are you today?' → Response: I'm doing well, thank you for asking! How can I help you?",
+        "User: 'What does this data contain?' → Response: [Explain the dataset contents naturally]",
+        
+
+        "",
+        "Use the exact column names provided above for data operations.",
+        sep = "\n"
+      )
+      
+      # Create the agent client with KBClient approach
+      if (nzchar(kb_id)) {
+        # Create chat client
+        chat_client <- ellmer::chat_aws_bedrock(
+          model = model_id,
+          system_prompt = prompt
+        )
+        
+        # Create KB client
+        agent_client <<- KBClient$new(
+          kb_id = kb_id,
+          region = aws_region,
+          chat_client = chat_client
+        )
+      } else {
+        # Fallback to regular chat client if no KB
+        agent_client <<- ellmer::chat_aws_bedrock(
+          model = model_id,
+          system_prompt = prompt
+        )
+      }
+    }
+    
+    # Helper function to execute the full pipeline
+    execute_pipeline <- function() {
+      if (is.null(original_data())) return(NULL)
+      
+      ops <- pipeline_operations()
+      if (length(ops) == 0) {
+        return(original_data())
+      }
+      
+      # Execute operations step by step to avoid pipe parsing issues
+      result <- original_data()
+      
+      for (i in seq_along(ops)) {
+        operation <- ops[i]
+        tryCatch({
+          # Create a temporary function to apply the operation
+          temp_code <- paste0("function(data) { data |> ", operation, " }")
+          temp_func <- eval(parse(text = temp_code))
+          result <- temp_func(result)
+        }, error = function(e) {
+          shinychat::chat_append("agent_chat", paste("Error in operation", i, ":", operation, "-", e$message))
+          return(result)  # Return current result if operation fails
+        })
+      }
+      
+      return(result)
+    }
+    
+    # Helper function to add operation to history
+    add_operation <- function(user_request, operation, rows_before, rows_after, success = TRUE, error_msg = NULL) {
+      timestamp <- format(Sys.time(), "%H:%M:%S")
+      
+      op_record <- list(
+        timestamp = timestamp,
+        user_request = user_request,
+        operation = operation,
+        rows_before = rows_before,
+        rows_after = rows_after,
+        success = success,
+        error_msg = error_msg
+      )
+      
+      history <- operation_history()
+      history <- append(history, list(op_record), after = 0)
+      
+      if (length(history) > 10) {
+        history <- history[1:10]
+      }
+      
+      operation_history(history)
+    }
+    
+    # Render dataset info
+    output$dataset_info <- renderUI({
+      if (is.null(original_data())) {
+        div(class = "dataset-info", "No dataset loaded. Please upload a CSV, RDS, RDA, or RDATA file.")
+      } else {
+        data <- original_data()
+        div(class = "dataset-info",
+            strong("Dataset: "), dataset_name(), " | ",
+            strong("Rows: "), nrow(data), " | ",
+            strong("Columns: "), ncol(data), " | ",
+            strong("Types: "), paste(unique(sapply(data, function(x) class(x)[1])), collapse = ", ")
+        )
+      }
+    })
+    
+    # Render the data table - only show when data is uploaded
+    output$data_table <- DT::renderDataTable({
+      req(current_data())
+      
+      DT::datatable(
+        current_data(),
+        options = list(
+          pageLength = 8,
+          scrollX = TRUE,
+          dom = 'frtip'
+        ),
+        rownames = FALSE
+      )
+    })
+    
+    # Render data summary - only show when data exists
+    output$data_summary <- renderUI({
+      req(current_data())
+      
+      df <- current_data()
+      total_rows <- nrow(df)
+      total_cols <- ncol(df)
+      
+      numeric_cols <- sum(sapply(df, is.numeric))
+      char_cols <- sum(sapply(df, is.character))
+      
+      summary_text <- paste0(
+        "Rows: ", total_rows, " | ",
+        "Columns: ", total_cols, " | ",
+        "Numeric: ", numeric_cols, " | ",
+        "Character: ", char_cols
+      )
+      
+      div(class = "data-summary", summary_text)
+    })
+    
+    # Render pipeline display - only show when data exists
+    output$pipeline_display <- renderUI({
+      req(current_data())
+      
+      ops <- pipeline_operations()
+      if (length(ops) == 0) {
+        div(class = "pipeline-display", paste("Pipeline:", dataset_name(), "(original)"))
+      } else {
+        pipeline_text <- paste(dataset_name(), "|>", paste(ops, collapse = " |> "))
+        div(class = "pipeline-display", paste("Pipeline:", pipeline_text))
+      }
+    })
+    
+    # Control when to show data table components
+    output$data_available <- reactive({
+      !is.null(current_data())
+    })
+    outputOptions(output, "data_available", suspendWhenHidden = FALSE)
+    
+    # Control approval section visibility
+    output$show_approval <- reactive({
+      show_approval()
+    })
+    outputOptions(output, "show_approval", suspendWhenHidden = FALSE)
+    
+    # Display pending code
+    output$pending_code_display <- renderText({
+      req(pending_code())
+      pending_code()
+    })
+    
+    # Display pipeline preview
+    output$pipeline_preview <- renderText({
+      req(pending_code())
+      
+      current_ops <- pipeline_operations()
+      if (length(current_ops) == 0) {
+        paste(dataset_name(), "|>", pending_code())
+      } else {
+        paste(dataset_name(), "|>", paste(current_ops, collapse = " |> "), "|>", pending_code())
+      }
+    })
+    
+    # Handle chat input with smart detection
+    observeEvent(input$agent_chat_user_input, {
+      req(input$agent_chat_user_input)
+      
+      user_message <- input$agent_chat_user_input
+      cat("DEBUG: Received user input:", user_message, "\n")
+      
+      if (is.null(original_data())) {
+        shinychat::chat_append("agent_chat", "Please upload a dataset first before I can help you analyze it.")
+        return()
+      }
+      
+      if (is.null(agent_client)) {
+        shinychat::chat_append("agent_chat", "Agent client not initialized. Please try uploading your data again.")
+        return()
+      }
+      
+      cat("DEBUG: Data available, proceeding with AI request\n")
+      
+      # Add user message to conversation history
+      conv_history <- conversation_history()
+      conv_history <- append(conv_history, list(list(
+        timestamp = Sys.time(),
+        role = "user",
+        content = user_message
+      )))
+      conversation_history(conv_history)
+      
+      tryCatch({
+        cat("DEBUG: Calling agent_client$chat\n")
+        # Get response from Claude
+        response <- agent_client$chat(user_message)
+        response_text <- as.character(response)
+        response_text <- trimws(response_text)
+        
+        cat("DEBUG: Generated response:", substr(response_text, 1, 100), "...\n")
+        
+        # Check if this looks like a dplyr operation (improved heuristic)
+        is_dplyr_operation <- function(text) {
+          # Must be a single line
+          if (grepl("\n", text)) {
+            cat("DEBUG: Multi-line response, treating as conversation\n")
+            return(FALSE)
+          }
+          
+          # Must start with a dplyr function (no other text before)
+          dplyr_pattern <- "^\\s*(filter|arrange|select|mutate|summarise|summarize|group_by|ungroup|slice|distinct|rename|count)\\s*\\("
+          has_dplyr_start <- grepl(dplyr_pattern, text, ignore.case = TRUE)
+          
+          # Must end with a closing parenthesis (complete function call)
+          ends_properly <- grepl("\\)\\s*$", text)
+          
+          # Must be reasonably short (dplyr operations shouldn't be essays)
+          is_short <- nchar(text) < 150
+          
+          # Must not contain conversational words/phrases
+          conversational_patterns <- c(
+            "\\bI\\b", "\\byou\\b", "\\bYour\\b", "\\bThis\\b", "\\bThe\\b",
+            "\\bdata\\s+contains\\b", "\\bcolumns\\s+are\\b", "\\bdataset\\s+has\\b",
+            "\\bcan\\s+help\\b", "\\bhello\\b", "\\bthanks\\b", "\\bexplain\\b",
+            "\\bhow\\s+are\\b", "\\bwhat\\s+is\\b", "\\bhere\\s+are\\b"
+          )
+          
+          has_conversational <- any(sapply(conversational_patterns, function(p) grepl(p, text, ignore.case = TRUE)))
+          
+          result <- has_dplyr_start && ends_properly && is_short && !has_conversational
+          
+          cat("DEBUG: is_dplyr_operation analysis:\n")
+          cat("  Text:", substr(text, 1, 100), "...\n")
+          cat("  has_dplyr_start:", has_dplyr_start, "\n")
+          cat("  ends_properly:", ends_properly, "\n") 
+          cat("  is_short:", is_short, "(", nchar(text), "chars )\n")
+          cat("  has_conversational:", has_conversational, "\n")
+          cat("  Final result:", result, "\n")
+          
+          return(result)
+        }
+        
+        if (is_dplyr_operation(response_text)) {
+          # This looks like a data operation - show approval UI
+          cat("DEBUG: Detected dplyr operation, showing approval UI\n")
+          
+          # Store pending operation and user message
+          pending_code(response_text)
+          pending_user_message(user_message)
+          show_approval(TRUE)
+          
+          # Show confirmation message
+          shinychat::chat_append(
+            "agent_chat",
+            "I've generated a dplyr operation for you. Please review the code below and click 'Execute' to run it, or 'Cancel' to skip."
+          )
+          
+        } else {
+          # This looks like a conversational response - show it directly
+          cat("DEBUG: Detected conversational response, showing directly\n")
+          
+          shinychat::chat_append("agent_chat", response_text)
+          
+          # Add assistant response to conversation history
+          conv_history <- conversation_history()
+          conv_history <- append(conv_history, list(list(
+            timestamp = Sys.time(),
+            role = "assistant",
+            content = response_text,
+            type = "conversation"
+          )))
+          conversation_history(conv_history)
+        }
+        
+      }, error = function(e) {
+        error_message <- conditionMessage(e)
+        cat("DEBUG: Error in chat handler:", error_message, "\n")
+        shinychat::chat_append("agent_chat", paste("Error generating response:", error_message))
+        
+        # Add error to conversation history
+        conv_history <- conversation_history()
+        conv_history <- append(conv_history, list(list(
+          timestamp = Sys.time(),
+          role = "assistant",
+          content = paste("Error generating response:", error_message),
+          error = TRUE,
+          error_message = error_message
+        )))
+        conversation_history(conv_history)
+      })
+    })
+    
+    # Execute button handler
+    observeEvent(input$execute_code, {
+      req(pending_code(), pending_user_message(), original_data())
+      
+      operation <- pending_code()
+      user_message <- pending_user_message()
+      rows_before <- nrow(current_data())
+      
+      tryCatch({
+        # Add operation to pipeline
+        current_ops <- pipeline_operations()
+        new_ops <- c(current_ops, operation)
+        pipeline_operations(new_ops)
+        
+        # Execute the full pipeline
+        new_data <- execute_pipeline()
+        current_data(new_data)
+        rows_after <- nrow(new_data)
+        
+        # Create success message
+        if (rows_after != rows_before) {
+          change_msg <- paste0("Data updated: ", rows_before, " -> ", rows_after, " rows")
+        } else {
+          change_msg <- "Data structure modified"
+        }
+        
+        success_message <- paste("Operation executed successfully!", change_msg)
+        shinychat::chat_append("agent_chat", success_message)
+        
+        # Add to operation history
+        add_operation(user_message, operation, rows_before, rows_after, TRUE)
+        
+        # Add assistant response to conversation history
+        conv_history <- conversation_history()
+        conv_history <- append(conv_history, list(list(
+          timestamp = Sys.time(),
+          role = "assistant",
+          content = paste0("Executed: ", operation, " | ", change_msg),
+          operation = operation,
+          rows_before = rows_before,
+          rows_after = rows_after
+        )))
+        conversation_history(conv_history)
+        
+      }, error = function(e) {
+        error_message <- conditionMessage(e)
+        
+        detailed_error <- paste("Execution error:", error_message)
+        shinychat::chat_append("agent_chat", detailed_error)
+        
+        # Add to operation history
+        add_operation(user_message, operation, rows_before, rows_before, success = FALSE, error_msg = error_message)
+        
+        # Add error to conversation history
+        conv_history <- conversation_history()
+        conv_history <- append(conv_history, list(list(
+          timestamp = Sys.time(),
+          role = "assistant",
+          content = detailed_error,
+          error = TRUE,
+          error_message = error_message
+        )))
+        conversation_history(conv_history)
+      })
+      
+      # Clear pending state
+      pending_code(NULL)
+      pending_user_message(NULL)
+      show_approval(FALSE)
+    })
+    
+    # Reject button handler
+    observeEvent(input$reject_code, {
+      shinychat::chat_append("agent_chat", "Operation cancelled. What else would you like to do?")
+      
+      # Add cancellation to conversation history
+      conv_history <- conversation_history()
+      conv_history <- append(conv_history, list(list(
+        timestamp = Sys.time(),
+        role = "assistant",
+        content = "Operation cancelled by user",
+        cancelled = TRUE
+      )))
+      conversation_history(conv_history)
+      
+      # Clear pending state
+      pending_code(NULL)
+      pending_user_message(NULL)
+      show_approval(FALSE)
+    })
+    
+    # Reset data button
+    observeEvent(input$reset_data, {
+      req(original_data())
+      current_data(original_data())
+      pipeline_operations(character(0))
+      operation_history(list())
+      conversation_history(list())
+      shinychat::chat_append("agent_chat", paste("Data reset to original", dataset_name(), "dataset!"))
+    })
+    
+    # Clear pipeline button  
+    observeEvent(input$clear_pipeline, {
+      req(original_data())
+      pipeline_operations(character(0))
+      current_data(original_data())
+      shinychat::chat_append("agent_chat", "Pipeline cleared! Back to original data.")
+    })
+    
+    # Comprehensive download handler
+    output$download_package <- downloadHandler(
+      filename = function() {
+        timestamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+        if (is.null(current_data())) {
+          paste0("data_analysis_package_", timestamp, ".zip")
+        } else {
+          paste0(dataset_name(), "_analysis_package_", timestamp, ".zip")
+        }
+      },
+      content = function(file) {
+        req(current_data())
+        
+        # Create temporary directory
+        temp_dir <- tempdir()
+        package_dir <- file.path(temp_dir, "analysis_package")
+        dir.create(package_dir, showWarnings = FALSE, recursive = TRUE)
+        
+        # 1. Create JSON conversation transcript
+        conv_data <- list(
+          session_info = list(
+            timestamp = Sys.time(),
+            dataset_name = dataset_name(),
+            original_rows = nrow(original_data()),
+            original_cols = ncol(original_data()),
+            final_rows = nrow(current_data()),
+            final_cols = ncol(current_data()),
+            operations_count = length(pipeline_operations())
+          ),
+          conversation = conversation_history(),
+          pipeline_operations = pipeline_operations()
+        )
+        
+        json_file <- file.path(package_dir, "conversation_transcript.json")
+        writeLines(
+          jsonlite::toJSON(conv_data, auto_unbox = TRUE, pretty = TRUE),
+          json_file
+        )
+        
+        # 2. Create R script with all operations
+        r_script_content <- c(
+          "# Data Analysis Script",
+          "# Generated by AI Data Analysis Agent",
+          paste("#", Sys.time()),
+          "",
+          "# Load required libraries",
+          "library(dplyr)",
+          "",
+          paste("# Original dataset:", dataset_name()),
+          paste("# Original dimensions:", nrow(original_data()), "rows x", ncol(original_data()), "columns"),
+          "",
+          "# Load your data (adjust path as needed)",
+          paste0("# data <- readRDS('", dataset_name(), "_original.rds')"),
+          "",
+          "# Data transformation pipeline"
+        )
+        
+        if (length(pipeline_operations()) > 0) {
+          pipeline_code <- paste(
+            "result <- data |>",
+            paste("  ", pipeline_operations(), collapse = " |>\n")
+          )
+          r_script_content <- c(r_script_content, "", pipeline_code)
+          
+          # Add individual operations as comments
+          r_script_content <- c(r_script_content, "", "# Individual operations:")
+          for (i in seq_along(pipeline_operations())) {
+            r_script_content <- c(r_script_content, 
+              paste("#", i, ":", pipeline_operations()[i])
+            )
+          }
+        } else {
+          r_script_content <- c(r_script_content, "", "# No operations performed", "result <- data")
+        }
+        
+        r_script_content <- c(r_script_content,
+          "",
+          "# Final dataset summary",
+          "print(dim(result))",
+          "print(summary(result))",
+          "",
+          "# Save processed data",
+          paste0("# saveRDS(result, '", dataset_name(), "_processed.rds')")
+        )
+        
+        r_file <- file.path(package_dir, "analysis_script.R")
+        writeLines(r_script_content, r_file)
+        
+        # 3. Save the final dataset as RDS
+        rds_file <- file.path(package_dir, paste0(dataset_name(), "_processed.rds"))
+        saveRDS(current_data(), rds_file)
+        
+        # 4. Create a README file
+        readme_content <- c(
+          "# Data Analysis Package",
+          "",
+          paste("Generated:", Sys.time()),
+          paste("Dataset:", dataset_name()),
+          paste("Original size:", nrow(original_data()), "rows x", ncol(original_data()), "columns"),
+          paste("Final size:", nrow(current_data()), "rows x", ncol(current_data()), "columns"),
+          paste("Operations performed:", length(pipeline_operations())),
+          "",
+          "## Files Included:",
+          "",
+          "1. **conversation_transcript.json** - Complete conversation history with timestamps",
+          "2. **analysis_script.R** - Reproducible R script with all operations",
+          paste0("3. **", dataset_name(), "_processed.rds** - Final processed dataset"),
+          "4. **README.md** - This file",
+          "",
+          "## Pipeline Operations:",
+          ""
+        )
+        
+        if (length(pipeline_operations()) > 0) {
+          for (i in seq_along(pipeline_operations())) {
+            readme_content <- c(readme_content, paste(i, ".", pipeline_operations()[i]))
+          }
+        } else {
+          readme_content <- c(readme_content, "No operations performed.")
+        }
+        
+        readme_content <- c(readme_content,
+          "",
+          "## Usage:",
+          "",
+          paste0("1. Load the processed data: `data <- readRDS('", dataset_name(), "_processed.rds')`"),
+          "2. Review the analysis script to understand the transformations",
+          "3. Check the conversation transcript for context and reasoning"
+        )
+        
+        readme_file <- file.path(package_dir, "README.md")
+        writeLines(readme_content, readme_file)
+        
+        # Create zip file
+        files_to_zip <- list.files(package_dir, full.names = TRUE)
+        zip(file, files_to_zip, flags = "-j")  # -j flag stores files without directory structure
+        
+        # Clean up
+        unlink(package_dir, recursive = TRUE)
+      }
+    )
+    
+    # Initialize with welcome message
+    observeEvent(TRUE, {
+      shinychat::chat_append(
+        "agent_chat",
+        "Hello! I'm your data analysis assistant. Please upload a CSV, RDS, RDA, or RDATA file to get started. I'll help you analyze it with dplyr operations!"
+      )
+    }, once = TRUE)
+    
+    return(reactive(current_data()))
+  })
+}
+
+----- FILE: mod_cover.R -----
+# modules/mod_cover.R
+mod_cover_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    # Page styles (hide sidebars on this tab, big-screen friendly)
+    tags$style(HTML(sprintf("
+      /* Hide sidebar (bs4/bs) on the cover tab only */
+      .%s-cover .sidebar { display:none !important; }
+      .%s-cover .main { margin-left: 0 !important; }
+
+      /* Big-screen hero */
+      .pcg-hero { min-height: 70vh; display:flex; align-items:center; }
+      .pcg-card { border-radius: 18px; padding: 28px 32px; box-shadow: 0 12px 30px rgba(0,0,0,0.08); }
+      .pcg-kicker { letter-spacing:.12em; text-transform:uppercase; opacity:.7; font-weight:600; }
+      .pcg-bullets li { margin-bottom: .35rem; font-size: 1.05rem; }
+      .pcg-badges span { display:inline-block; padding:6px 10px; border-radius:999px; margin:4px 6px 0 0; background:#f3f4f6; }
+      .pcg-logos img { max-height:42px; margin:8px 18px 0 0; opacity:.9; }
+      .pcg-footer { opacity:.75; font-size:.9rem; }
+    ", ns(""), ns("")))),
+    
+    # Content
+    div(class = "pcg-hero",
+        div(class = "container-fluid",
+            div(class = "row justify-content-center",
+                div(class = "col-xl-10 col-lg-11",
+                    div(class = "pcg-card bg-white",
+                        fluidRow(
+                          column(7,
+                                 div(class="pcg-kicker", "ProCogia | Data Science • Biostatistics • AI"),
+                                 tags$h1(style="font-weight:800; line-height:1.15; margin-top:.4rem;",
+                                         "Welcome to ProCogiaGPT"),
+                                 tags$p(style="font-size:1.15rem; margin:.6rem 0 1.2rem 0;",
+                                        "A walled-garden analytics & AI workspace connecting Posit with ",
+                                        "secure cloud AI—purpose-built for teams moving from SAS to R."
+                                 ),
+                                 tags$ul(class="pcg-bullets",
+                                         tags$li(tags$b("Posit platforms, fully managed:"), " Workbench • Connect • Package Manager—installation, hosting, and support. "),
+                                         tags$li(tags$b("SAS→R/Python migrations:"), " assessments, code translation, validation, and pharmaverse workflows. "),
+                                         tags$li(tags$b("Secure AI for R:"), " Amazon Bedrock inside Posit Workbench for KB queries & reporting. "),
+                                         tags$li(tags$b("Biostatistics & CDISC:"), " TFLs, QC, and submissions using open-source stacks. ")
+                                 ),
+                                 div(class="pcg-badges",
+                                     span("Posit Partner"),
+                                     span("SAS→R Expertise"),
+                                     span("Pharmaverse"),
+                                     span("LLMOps"),
+                                     span("AWS | Azure")
+                                 )
+                          ),
+                          column(5,
+                                 # Right-side spotlight / callouts
+                                 div(class="pcg-spot",
+                                     tags$h4(style="font-weight:700; margin-top:0;", "What you’ll see on the next tab"),
+                                     tags$ul(class="pcg-bullets",
+                                             tags$li("Chat-style composer and tools"),
+                                             tags$li("SAS→R assistance and R coding helpers"),
+                                             tags$li("Knowledge-base integrations"),
+                                             tags$li("Downloadable outputs")
+                                     ),
+                                     tags$hr(),
+                                     tags$h5(style="font-weight:700;", "Highlighted Offerings"),
+                                     tags$ul(class="pcg-bullets",
+                                             tags$li("Secure AI for R in Workbench (Amazon Bedrock)"),
+                                             tags$li("Generative-AI SAS→R Translator"),
+                                             tags$li("Migration playbooks for regulated teams")
+                                     ),
+                                     tags$div(class="pcg-logos")
+                                 )
+                          )
+                        )
+                    )
+                )
+            )
+        )
+    )
+  )
+}
+
+mod_cover_server <- function(id) {
+  moduleServer(id, function(input, output, session) {
+    # No server logic needed for the static cover; placeholder for future animations/metrics.
+  })
+}
+
+
+----- FILE: mod_image_gen.R -----
+# modules/mod_image_gen.R
+
+mod_image_gen_ui <- function(id) {
+  ns <- NS(id)
+  
+  tagList(
+    # Custom CSS
+    tags$style(HTML("
+      .image-gen-container {
+        background: #F8F9FA;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+      
+      .prompt-section {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        border: 1px solid #E6E8EC;
+      }
+      
+      .image-display {
+        background: #FFFFFF;
+        border: 2px solid #003366;
+        border-radius: 8px;
+        padding: 20px;
+        text-align: center;
+        min-height: 400px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      
+      .image-placeholder {
+        color: #666;
+        font-size: 16px;
+      }
+      
+      .generation-controls {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 15px;
+        margin: 15px 0;
+        border-left: 4px solid #0066CC;
+      }
+      
+      .status-generating {
+        background: #FFF3CD;
+        color: #856404;
+        padding: 10px;
+        border-radius: 6px;
+        margin: 10px 0;
+      }
+      
+      .status-success {
+        background: #D4EDDA;
+        color: #155724;
+        padding: 10px;
+        border-radius: 6px;
+        margin: 10px 0;
+      }
+      
+      .status-error {
+        background: #F8D7DA;
+        color: #721C24;
+        padding: 10px;
+        border-radius: 6px;
+        margin: 10px 0;
+      }
+    ")),
+    
+    div(class = "image-gen-container",
+        
+        # Header
+        div(
+          style = "background: linear-gradient(135deg, #003366 0%, #0066cc 100%); color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;",
+          h3("AI Image Generation", style = "margin: 0; color: white;"),
+          p("Generate images using Amazon Bedrock AI models", 
+            style = "margin: 5px 0 0 0; opacity: 0.9; color: white;")
+        ),
+        
+        # Prompt Section
+        div(class = "prompt-section",
+            h4("Image Prompt", style = "color: #003366; margin-bottom: 15px;"),
+            
+            textAreaInput(
+              ns("image_prompt"),
+              label = NULL,
+              placeholder = "Describe the image you want to generate... (e.g., 'A serene mountain landscape at sunset with a lake reflection')",
+              rows = 4,
+              width = "100%"
+            ),
+            
+            fluidRow(
+              column(6,
+                textAreaInput(
+                  ns("negative_prompt"),
+                  "Negative Prompt (optional)",
+                  placeholder = "What to avoid in the image...",
+                  rows = 2,
+                  width = "100%"
+                )
+              ),
+              column(6,
+                div(
+                  style = "margin-top: 25px;",
+                  actionButton(
+                    ns("generate_btn"),
+                    "Generate Image",
+                    class = "btn btn-primary btn-lg",
+                    icon = icon("image"),
+                    style = "width: 100%;"
+                  )
+                )
+              )
+            )
+        ),
+        
+        # Generation Controls
+        div(class = "generation-controls",
+            h5("Generation Parameters", style = "color: #003366; margin-bottom: 15px;"),
+            
+            fluidRow(
+              column(4,
+            selectInput(
+  ns("model_select"),
+  "Model",
+  choices = c(
+    "Anthropic Claude Opus 4" = "us.anthropic.claude-opus-4-20250514-v1:0",
+    "Stability AI SDXL 1.0" = "stability.stable-diffusion-xl-v1:0"  # Add :0 suffix
+  ),
+  selected = "amazon.titan-image-generator-v1"
+)
+              ),
+              column(4,
+                selectInput(
+                  ns("image_size"),
+                  "Image Size",
+                  choices = c(
+                    "512x512" = "512",
+                    "1024x1024" = "1024"
+                  ),
+                  selected = "1024"
+                )
+              ),
+              column(4,
+                numericInput(
+                  ns("cfg_scale"),
+                  "CFG Scale (Prompt Adherence)",
+                  value = 7,
+                  min = 1,
+                  max = 20,
+                  step = 0.5
+                )
+              )
+            ),
+            
+            fluidRow(
+              column(6,
+                sliderInput(
+                  ns("num_images"),
+                  "Number of Images",
+                  min = 1,
+                  max = 4,
+                  value = 1,
+                  step = 1
+                )
+              ),
+              column(6,
+                numericInput(
+                  ns("seed"),
+                  "Seed (optional, for reproducibility)",
+                  value = NA,
+                  min = 0,
+                  max = 2147483647
+                )
+              )
+            )
+        ),
+        
+        # Status Messages
+        uiOutput(ns("status_message")),
+        
+        # Image Display Area
+        div(
+          style = "margin-top: 20px;",
+          h4("Generated Images", style = "color: #003366; margin-bottom: 15px;"),
+          
+          div(class = "image-display",
+              uiOutput(ns("image_output"))
+          )
+        ),
+        
+        # Download Section
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("images_available")),
+          div(
+            style = "margin-top: 20px; text-align: center;",
+            downloadButton(
+              ns("download_images"),
+              "Download All Images",
+              class = "btn btn-success",
+              icon = icon("download")
+            )
+          )
+        ),
+        
+        # Generation History
+        div(
+          style = "margin-top: 30px;",
+          h4("Generation History", style = "color: #003366; margin-bottom: 15px;"),
+          div(
+            style = "max-height: 200px; overflow-y: auto; background: #f8f9fa; padding: 10px; border: 1px solid #e9ecef; border-radius: 4px;",
+            verbatimTextOutput(ns("generation_log"))
+          )
+        )
+    )
+  )
+}
+
+mod_image_gen_server <- function(id, aws_region = "us-east-1") {
+  moduleServer(id, function(input, output, session) {
+    
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0 || (is.character(a) && !nzchar(a))) b else a
+    
+    # Reactive values
+    values <- reactiveValues(
+      generated_images = list(),
+      images_available = FALSE,
+      generation_log = character(0),
+      status_message = NULL,
+      status_type = "info"
+    )
+    
+    # Helper: Add to log
+    add_log <- function(message) {
+      timestamp <- format(Sys.time(), "%H:%M:%S")
+      log_entry <- paste0("[", timestamp, "] ", message)
+      values$generation_log <- c(values$generation_log, log_entry)
+      if (length(values$generation_log) > 50) {
+        values$generation_log <- tail(values$generation_log, 50)
+      }
+    }
+    
+    # Main generation logic
+    observeEvent(input$generate_btn, {
+      req(input$image_prompt)
+      
+      prompt <- trimws(input$image_prompt)
+      if (!nzchar(prompt)) {
+        showNotification("Please enter an image prompt", type = "error", duration = 5)
+        return()
+      }
+      
+      values$status_message <- "Generating image(s)..."
+      values$status_type <- "generating"
+      add_log(paste("Starting generation:", substr(prompt, 1, 50)))
+      
+      tryCatch({
+        bedrock_runtime <- paws.machine.learning::bedrockruntime(
+          config = list(region = aws_region)
+        )
+        
+        # Build request based on model
+        if (input$model_select == "amazon.titan-image-generator-v1") {
+          # Amazon Titan Image Generator request
+          image_params <- list(
+            numberOfImages = as.integer(input$num_images),
+            height = as.integer(input$image_size),
+            width = as.integer(input$image_size),
+            cfgScale = as.numeric(input$cfg_scale)
+          )
+          
+          if (!is.na(input$seed)) {
+            image_params$seed <- as.integer(input$seed)
+          }
+          
+          request_body <- list(
+            taskType = "TEXT_IMAGE",
+            textToImageParams = list(
+              text = prompt,
+              negativeText = if (nzchar(input$negative_prompt)) input$negative_prompt else NULL
+            ),
+            imageGenerationConfig = image_params
+          )
+          
+        } else {
+          # Stability AI SDXL request
+          request_body <- list(
+            text_prompts = list(
+              list(text = prompt, weight = 1)
+            ),
+            cfg_scale = as.numeric(input$cfg_scale),
+            height = as.integer(input$image_size),
+            width = as.integer(input$image_size),
+            samples = as.integer(input$num_images),
+            steps = 30
+          )
+          
+          if (nzchar(input$negative_prompt)) {
+            request_body$text_prompts <- append(
+              request_body$text_prompts,
+              list(list(text = input$negative_prompt, weight = -1))
+            )
+          }
+          
+          if (!is.na(input$seed)) {
+            request_body$seed <- as.integer(input$seed)
+          }
+        }
+        
+        # Call Bedrock
+        response <- bedrock_runtime$invoke_model(
+          modelId = input$model_select,
+          contentType = "application/json",
+          accept = "application/json",
+          body = jsonlite::toJSON(request_body, auto_unbox = TRUE)
+        )
+        
+        # Parse response
+        response_body <- jsonlite::fromJSON(rawToChar(response$body))
+        
+        # Extract images based on model
+        images <- list()
+        if (input$model_select == "amazon.titan-image-generator-v1") {
+          for (i in seq_along(response_body$images)) {
+            images[[i]] <- list(
+              base64 = response_body$images[[i]],
+              prompt = prompt,
+              model = input$model_select,
+              timestamp = Sys.time()
+            )
+          }
+        } else {
+          for (i in seq_along(response_body$artifacts)) {
+            images[[i]] <- list(
+              base64 = response_body$artifacts[[i]]$base64,
+              prompt = prompt,
+              model = input$model_select,
+              timestamp = Sys.time()
+            )
+          }
+        }
+        
+        # Store images
+        values$generated_images <- images
+        values$images_available <- TRUE
+        values$status_message <- paste("Successfully generated", length(images), "image(s)!")
+        values$status_type <- "success"
+        
+        add_log(paste("Generated", length(images), "image(s) successfully"))
+        
+        showNotification(
+          paste("Successfully generated", length(images), "image(s)!"),
+          type = "message",
+          duration = 5
+        )
+        
+      }, error = function(e) {
+        values$status_message <- paste("Generation failed:", e$message)
+        values$status_type <- "error"
+        add_log(paste("Generation failed:", e$message))
+        
+        showNotification(
+          paste("Generation failed:", e$message),
+          type = "error",
+          duration = 8
+        )
+      })
+    })
+    
+    # Display images
+    output$image_output <- renderUI({
+      if (length(values$generated_images) == 0) {
+        div(class = "image-placeholder",
+            icon("image", style = "font-size: 48px; color: #ccc; margin-bottom: 15px;"),
+            br(),
+            "No images generated yet. Enter a prompt and click 'Generate Image'."
+        )
+      } else {
+        lapply(seq_along(values$generated_images), function(i) {
+          img_data <- values$generated_images[[i]]
+          div(
+            style = "margin: 10px; display: inline-block;",
+            tags$img(
+              src = paste0("data:image/png;base64,", img_data$base64),
+              style = "max-width: 512px; max-height: 512px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"
+            ),
+            div(
+              style = "margin-top: 10px; font-size: 12px; color: #666;",
+              paste("Image", i, "of", length(values$generated_images))
+            )
+          )
+        })
+      }
+    })
+    
+    # Status messages
+    output$status_message <- renderUI({
+      req(values$status_message)
+      
+      status_class <- paste0("status-", values$status_type)
+      icon_name <- if (values$status_type == "success") "check-circle"
+      else if (values$status_type == "error") "exclamation-triangle"
+      else "hourglass-half"
+      
+      div(
+        class = status_class,
+        icon(icon_name),
+        " ",
+        values$status_message
+      )
+    })
+    
+    # Generation log
+    output$generation_log <- renderText({
+      if (length(values$generation_log) == 0) {
+        "No generation history yet."
+      } else {
+        paste(rev(values$generation_log), collapse = "\n")
+      }
+    })
+    
+    # Images available flag
+    output$images_available <- reactive({
+      values$images_available
+    })
+    outputOptions(output, "images_available", suspendWhenHidden = FALSE)
+    
+    # Download handler
+    output$download_images <- downloadHandler(
+      filename = function() {
+        paste0("generated_images_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".zip")
+      },
+      content = function(file) {
+        # Create temp directory
+        temp_dir <- tempdir()
+        files_to_zip <- character()
+        
+        # Save each image
+        for (i in seq_along(values$generated_images)) {
+          img_data <- values$generated_images[[i]]
+          img_file <- file.path(temp_dir, paste0("image_", i, ".png"))
+          
+          # Decode base64 and write
+          writeBin(
+            jsonlite::base64_dec(img_data$base64),
+            img_file
+          )
+          files_to_zip <- c(files_to_zip, img_file)
+        }
+        
+        # Create zip
+        zip(file, files_to_zip, flags = "-j")
+      }
+    )
+    
+    return(values)
+  })
+}
+
+----- FILE: mod_infra.R -----
+# modules/mod_infra.R
+
+# -----------------------------
+# UI
+# -----------------------------
+mod_infra_ui <- function(id,
+                         title = "Data Science Toolbox",
+                         subtitle = "Brought to you by ProCogia") {
+    tagList(
+    # Custom CSS matching your app theme
+    tags$style(HTML("
+      .design-container {
+        padding: 2rem 1rem;
+        background: #f8f9fa;
+      }
+      
+      .design-hero {
+        text-align: center;
+        margin-bottom: 2rem;
+        padding: 2rem;
+        background: linear-gradient(135deg, #003366 0%, #0066cc 100%);
+        color: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      }
+      
+      .design-hero h2 {
+        font-size: 2rem;
+        font-weight: bold;
+        margin-bottom: 0.5rem;
+      }
+      
+      .design-hero p {
+        font-size: 1.1rem;
+        margin-bottom: 0;
+        opacity: 0.95;
+      }
+      
+      .design-content {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        padding: 2rem;
+        text-align: center;
+      }
+      
+      .design-image, .svg-container, .svg-container svg {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        transition: transform 0.3s ease;
+        display: block;
+        margin: 0 auto;
+      }
+      
+      .design-image:hover, .svg-container:hover {
+        transform: scale(1.02);
+      }
+      
+      .design-subtitle {
+        color: #003366;
+        font-size: 1.3rem;
+        margin-bottom: 1rem;
+        font-weight: 600;
+      }
+      
+      .design-description {
+        color: #666;
+        line-height: 1.6;
+        max-width: 800px;
+        margin: 0 auto 2rem auto;
+      }
+    ")),
+    
+    div(class = "design-container",
+        div(class = "container-fluid",
+            # Hero section
+            div(class = "design-hero",
+                h2("System Architecture"),
+                p("ProCogia AI Infrastructure Overview")
+            ),
+            
+            # Content section
+            div(class = "design-content",
+                div(class = "design-subtitle", "Architecture Diagram"),
+                div(class = "design-description",
+                    p("This diagram illustrates the comprehensive architecture of our AI-powered 
+                      data science platform, showcasing the integration between AWS Bedrock, 
+                      Knowledge Base systems, and user interfaces built with R and Shiny.")
+                ),
+                # Use simple img tag for SVG
+                div(class = "svg-container",
+                    img(
+                      src = "procogia_architecture_svg.svg",
+                      alt = "ProCogia Architecture Diagram",
+                      class = "design-image",
+                      style = "width: 100%; height: auto;",
+                      onerror = "this.style.display='none'; this.nextElementSibling.style.display='block';"
+                    ),
+                    # Fallback message (hidden by default)
+                    div(
+                      style = "display: none; padding: 40px; border: 2px dashed #ccc; text-align: center; color: #666;",
+                      p("Unable to load architecture diagram."),
+                      p("Please check that 'procogia_architecture_svg.svg' exists in the www/ folder.")
+                    )
+                )
+            )
+        )
+    )
+  )
+}
+
+# -----------------------------
+# SERVER
+# -----------------------------
+mod_infra_server <- function(id) {
+  shiny::moduleServer(id, function(input, output, session) {
+    # No server logic needed; placeholder for future enhancements
+    # invisible(TRUE)
+    cat("Architecture module loaded successfully\n")
+  })
+}
+
+----- FILE: mod_kb_upload.R -----
+# modules/mod_kb_upload.R - Redesigned to match URL scraper styling
+
+# =========================
+# UI
+# =========================
+mod_kb_direct_ingest_ui <- function(id, title = "Upload to KB (Direct Ingestion)") {
+  ns <- NS(id)
+  
+  tagList(
+    # Custom CSS matching URL scraper
+    tags$style(HTML("
+      .kb-upload-container {
+        background: #F8F9FA;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        border: 1px solid #E6E8EC;
+      }
+      
+      .kb-file-input-section {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+        border: 1px solid #E6E8EC;
+      }
+      
+      .kb-status {
+        padding: 10px;
+        border-radius: 6px;
+        margin: 10px 0;
+        font-weight: 500;
+      }
+      
+      .kb-status-success {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      
+      .kb-status-error {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      
+      .kb-status-info {
+        background: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+      }
+      
+      .kb-metadata-section {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 20px;
+        margin: 15px 0;
+        border-left: 4px solid #003366;
+      }
+      
+      .kb-upload-ready-section {
+        background: linear-gradient(135deg, #0066cc 0%, #003366 100%);
+        color: white;
+        border-radius: 8px;
+        padding: 20px;
+        text-align: center;
+        margin: 20px 0;
+      }
+      
+      .kb-upload-results {
+        background: #FFFFFF;
+        border: 2px solid #28a745;
+        border-radius: 8px;
+        padding: 20px;
+        margin-top: 20px;
+      }
+      
+      .kb-file-info {
+        background: #e3f2fd;
+        border: 1px solid #bbdefb;
+        border-radius: 6px;
+        padding: 10px;
+        margin: 10px 0;
+        font-size: 13px;
+        color: #1565c0;
+      }
+    ")),
+    
+    div(class = "kb-upload-container",
+        
+        # Header
+        div(
+          style = "background: linear-gradient(135deg, #003366 0%, #0066cc 100%); color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;",
+          h3(title, style = "margin: 0; color: white;"),
+          p("Upload files directly to AWS Bedrock Knowledge Base", 
+            style = "margin: 5px 0 0 0; opacity: 0.9; color: white;")
+        ),
+        
+        # File Input Section
+        div(class = "kb-file-input-section",
+            h4("Select Files to Upload", style = "color: #003366; margin-bottom: 15px;"),
+            
+            fileInput(
+              ns("files"),
+              label = NULL,
+              multiple = TRUE,
+              accept = c(".pdf", ".txt", ".md", ".html", ".csv", ".docx", ".pptx", ".xlsx", ".json", ".yaml", ".yml", ".R"),
+              placeholder = "Choose one or more files..."
+            ),
+            
+            # File type info
+            div(
+              style = "margin-top: 10px;",
+              strong("Supported formats:"),
+              br(),
+              "PDF, TXT, Markdown, HTML, CSV, Word, PowerPoint, Excel, JSON, YAML, R scripts"
+            ),
+            
+            # S3 prefix input
+            textInput(
+              ns("s3_prefix"),
+              "S3 Key Prefix",
+              value = "kb/uploads/",
+              width = "100%"
+            )
+        ),
+        
+        # Status Messages
+        uiOutput(ns("status_messages")),
+        
+        # File info display (shown after files selected)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("files_selected")),
+          div(class = "kb-file-info",
+              icon("info-circle"),
+              " ",
+              textOutput(ns("file_info"), inline = TRUE)
+          )
+        ),
+        
+        # Metadata Section (shown after files selected)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("files_selected")),
+          
+          div(class = "kb-metadata-section",
+              h4("Document Metadata & KB Upload", style = "color: #003366; margin-bottom: 20px;"),
+              
+              # Row 1: Title and Uploader
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("title"),
+                    "Document Title (optional)",
+                    placeholder = "Leave blank to use filename"
+                  )
+                ),
+                column(6,
+                  textInput(
+                    ns("uploader"),
+                    "Uploader *",
+                    placeholder = "Your username"
+                  )
+                )
+              ),
+              
+              # Row 2: Document Type and Project
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("doctype"),
+                    "Document Type (optional)",
+                    placeholder = "report, guide, policy..."
+                  )
+                ),
+                column(6,
+                  textInput(
+                    ns("project"),
+                    "Project (optional)",
+                    placeholder = "Related project name"
+                  )
+                )
+              ),
+              
+              # Row 3: Tags and Version
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("tags"),
+                    "Tags (comma-separated) *",
+                    placeholder = "data, analysis, research"
+                  )
+                ),
+                column(6,
+                  numericInput(
+                    ns("version"),
+                    "Version (optional)",
+                    value = NA,
+                    min = 0,
+                    step = 1
+                  )
+                )
+              ),
+              
+              # Row 4: Published checkbox
+              fluidRow(
+                column(6,
+                  checkboxInput(
+                    ns("published"),
+                    "Published?",
+                    value = TRUE
+                  )
+                )
+              ),
+              
+              # Row 5: Extra metadata
+              fluidRow(
+                column(12,
+                  textAreaInput(
+                    ns("extra_kv"),
+                    "Extra metadata (key=value per line)",
+                    placeholder = "department=analytics\nconfidential=false",
+                    rows = 3,
+                    width = "100%"
+                  )
+                )
+              )
+          )
+        ),
+        
+        # Upload Section (shown after files selected)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("files_selected")),
+          
+          div(class = "kb-upload-ready-section",
+              h4("Ready to Upload", style = "color: white; margin-bottom: 15px;"),
+              p("Review the metadata above, then upload to Knowledge Base", 
+                style = "color: white; opacity: 0.9; margin-bottom: 20px;"),
+              
+              actionButton(
+                ns("go"),
+                "Upload to Knowledge Base",
+                class = "btn btn-light btn-lg",
+                icon = icon("cloud-upload"),
+                style = "padding: 12px 30px; font-size: 16px;"
+              )
+          )
+        ),
+        
+        # Upload Results Section
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("upload_complete")),
+          
+          div(class = "kb-upload-results",
+              h4("Upload Complete ✓", style = "color: #28a745; margin-bottom: 15px;"),
+              tableOutput(ns("result"))
+          )
+        ),
+        
+        # Activity Log
+        div(
+          style = "margin-top: 30px;",
+          h4("Activity Log", style = "color: #003366"),
+          div(
+            style = "max-height: 200px; overflow-y: auto; background: #f8f9fa; padding: 10px; border: 1px solid #e9ecef; border-radius: 4px;",
+            verbatimTextOutput(ns("activity_log"))
+          )
+        )
+    )
+  )
+}
+
+# =========================
+# SERVER
+# =========================
+mod_kb_direct_ingest_server <- function(
+    id,
+    kb_id,
+    ds_id,
+    bucket,
+    region = Sys.getenv("AWS_REGION", unset = "us-east-1"),
+    use_existing_uploader = NULL
+) {
+  moduleServer(id, function(input, output, session) {
+    
+    ns <- session$ns
+    
+    # Reactive values for state management
+    values <- reactiveValues(
+      files_selected = FALSE,
+      upload_complete = FALSE,
+      activity_log = character(0),
+      status_message = NULL,
+      status_type = "info",
+      upload_results = NULL
+    )
+    
+    # Helper function
+    `%||%` <- function(a, b) {
+      if (is.null(a) || length(a) == 0 || (is.character(a) && !nzchar(a))) b else a
+    }
+    
+    # Helper function to add to activity log
+    add_log <- function(message) {
+      timestamp <- format(Sys.time(), "%H:%M:%S")
+      log_entry <- paste0("[", timestamp, "] ", message)
+      values$activity_log <- c(values$activity_log, log_entry)
+      if (length(values$activity_log) > 50) {
+        values$activity_log <- tail(values$activity_log, 50)
+      }
+    }
+    
+    # Validation helpers
+    is_valid_id <- function(x) {
+      is.character(x) && length(x) == 1 && grepl("^[0-9A-Za-z]{10}$", x)
+    }
+    
+    parse_extra <- function(txt) {
+      if (!nzchar(txt)) return(list())
+      lines <- strsplit(txt, "\n")[[1]]
+      lines <- trimws(lines[nzchar(lines)])
+      res <- lapply(lines, function(line) {
+        kv <- strsplit(line, "=", fixed = TRUE)[[1]]
+        if (length(kv) < 2) return(NULL)
+        key <- trimws(kv[1]); val <- trimws(paste(kv[-1], collapse="="))
+        if (grepl("^(true|false)$", tolower(val)))      val <- tolower(val) == "true"
+        else if (grepl("^[0-9]+(\\.[0-9]+)?$", val))    val <- as.numeric(val)
+        else if (grepl(",", val))                       val <- trimws(strsplit(val, ",")[[1]])
+        setNames(list(val), key)
+      })
+      Reduce(function(a, b) modifyList(a, b), Filter(Negate(is.null), res), init = list())
+    }
+    
+    # Derive username and pre-populate
+    derive_username <- function() {
+      session$user %||%
+        Sys.getenv("CONNECT_USERNAME") %||%
+        Sys.getenv("USER") %||%
+        Sys.getenv("USERNAME") %||%
+        "anonymous"
+    }
+    
+    # Initialize uploader field
+    observe({
+      updateTextInput(session, "uploader", value = derive_username())
+    })
+    
+    # Monitor file selection
+    observeEvent(input$files, {
+      if (!is.null(input$files) && nrow(input$files) > 0) {
+        values$files_selected <- TRUE
+        values$upload_complete <- FALSE
+        values$upload_results <- NULL
+        add_log(paste("Selected", nrow(input$files), "file(s)"))
+      } else {
+        values$files_selected <- FALSE
+      }
+    })
+    
+    # File info display
+    output$file_info <- renderText({
+      req(input$files)
+      file_count <- nrow(input$files)
+      total_size <- sum(input$files$size)
+      size_mb <- round(total_size / 1024 / 1024, 2)
+      
+      paste0(file_count, " file(s) selected | Total size: ", size_mb, " MB")
+    })
+    
+    # KB build inline attributes helper
+    kb_build_inline_attributes <- function(lst) {
+      if (length(lst) == 0) return(list())
+      to_attr <- function(k, v) {
+        val <-
+          if (is.logical(v))                       list(type="BOOLEAN",     booleanValue=as.logical(v))
+        else if (is.numeric(v))                    list(type="NUMBER",      numberValue=as.numeric(v))
+        else if (is.character(v) && length(v)>1)   list(type="STRING_LIST", stringListValue=as.character(v))
+        else                                       list(type="STRING",      stringValue=as.character(v))
+        list(key = k, value = val)
+      }
+      mapply(to_attr, names(lst), lst, SIMPLIFY = FALSE)
+    }
+    
+    # Get DS details helper
+    get_ds_details <- function(kb_id, ds_id, region) {
+      bed <- paws.machine.learning::bedrockagent(region = region)
+      bed$get_data_source(knowledgeBaseId = kb_id, dataSourceId = ds_id)$dataSource
+    }
+    
+    # Detect DS type helper
+    detect_ds_type <- function(ds) {
+      t <- tryCatch(ds$dataSourceConfiguration$type, error = function(e) NULL)
+      if (is.character(t) && length(t) == 1 && nzchar(t)) return(t)
+      cfg <- ds$dataSourceConfiguration
+      if (!is.null(cfg$s3Configuration))     return("S3")
+      if (!is.null(cfg$customConfiguration)) return("CUSTOM")
+      NA_character_
+    }
+    
+    # S3 put helper
+    s3_put_raw <- function(s3, bucket, key, raw_bytes) {
+      s3$put_object(Bucket = bucket, Key = key, Body = raw_bytes)
+      sprintf("s3://%s/%s", bucket, key)
+    }
+    
+    # Main upload action
+    observeEvent(input$go, ignoreInit = TRUE, {
+      req(input$files)
+      
+      # Validation
+      if (!is_valid_id(kb_id)) {
+        values$status_message <- paste("Invalid knowledgeBaseId '", kb_id, "'. Must be exactly 10 alphanumeric characters.")
+        values$status_type <- "error"
+        add_log(values$status_message)
+        return()
+      }
+      
+      if (!is_valid_id(ds_id)) {
+        values$status_message <- paste("Invalid dataSourceId '", ds_id, "'. Must be exactly 10 alphanumeric characters.")
+        values$status_type <- "error"
+        add_log(values$status_message)
+        return()
+      }
+      
+      if (!nzchar(input$uploader)) {
+        values$status_message <- "Uploader name is required"
+        values$status_type <- "error"
+        add_log(values$status_message)
+        return()
+      }
+      
+      if (!nzchar(input$tags)) {
+        values$status_message <- "Tags are required"
+        values$status_type <- "error"
+        add_log(values$status_message)
+        return()
+      }
+      
+      # Start upload
+      values$status_message <- "Uploading to Knowledge Base..."
+      values$status_type <- "info"
+      add_log("Starting upload to Knowledge Base")
+      
+      tryCatch({
+        # Build metadata list from UI
+        meta_named <- list()
+        if (nzchar(input$title))   meta_named$title   <- input$title
+        if (nzchar(input$doctype)) meta_named$doctype <- input$doctype
+        if (nzchar(input$project)) meta_named$project <- input$project
+        if (nzchar(input$tags))    meta_named$tags    <- trimws(strsplit(input$tags, ",")[[1]])
+        if (!is.na(input$version)) meta_named$version <- input$version
+        meta_named$published <- isTRUE(input$published)
+        meta_named$uploader <- input$uploader
+        
+        # Merge extra metadata
+        meta_named <- modifyList(meta_named, parse_extra(input$extra_kv))
+        
+        files <- input$files
+        s3    <- paws.storage::s3(config = list(region = region))
+        bed   <- paws.machine.learning::bedrockagent(region = region)
+        
+        # Detect DS type
+        ds      <- get_ds_details(kb_id, ds_id, region)
+        ds_type <- detect_ds_type(ds)
+        
+        if (is.na(ds_type)) {
+          stop(
+            "Unable to determine data source type for ", ds_id,
+            ". Direct ingestion supports S3 or CUSTOM only."
+          )
+        }
+        
+        key_prefix <- sub("/?$", "/", input$s3_prefix)
+        
+        if (identical(ds_type, "S3")) {
+          # S3 DS: content via S3 + metadata via S3_LOCATION
+          results <- lapply(seq_len(nrow(files)), function(i) {
+            fp   <- files$datapath[i]
+            name <- files$name[i]
+            key  <- paste0(key_prefix, uuid::UUIDgenerate(), "_", name)
+            
+            # Use title if provided, otherwise use filename
+            doc_title <- if (nzchar(input$title)) input$title else tools::file_path_sans_ext(name)
+            meta_named$title <- doc_title
+            
+            # Upload file content
+            content_uri <-
+              if (is.function(use_existing_uploader)) {
+                use_existing_uploader(fp, bucket, key)
+              } else {
+                s3_put_raw(s3, bucket, key, readBin(fp, "raw", n = file.info(fp)$size))
+              }
+            
+            # Metadata JSON
+            meta_key  <- paste0(key, ".metadata.json")
+            meta_json <- jsonlite::toJSON(
+              list(metadataAttributes = meta_named),
+              auto_unbox = TRUE, null = "null", pretty = FALSE
+            )
+            meta_uri  <- s3_put_raw(s3, bucket, meta_key, charToRaw(meta_json))
+            
+            # Ingest
+            resp <- bed$ingest_knowledge_base_documents(
+              knowledgeBaseId = kb_id,
+              dataSourceId    = ds_id,
+              documents = list(list(
+                content  = list(
+                  dataSourceType = "S3",
+                  s3 = list(s3Location = list(uri = content_uri))
+                ),
+                metadata = list(
+                  type       = "S3_LOCATION",
+                  s3Location = list(uri = meta_uri)
+                )
+              ))
+            )
+            
+            dd <- resp$documentDetails[[1]]
+            data.frame(
+              file      = name,
+              s3_uri    = content_uri,
+              status    = dd$status %||% NA,
+              updatedAt = as.character(dd$updatedAt %||% NA),
+              stringsAsFactors = FALSE
+            )
+          })
+          
+          values$upload_results <- do.call(rbind, results)
+          
+        } else if (identical(ds_type, "CUSTOM")) {
+          # CUSTOM DS: inline content + IN_LINE_ATTRIBUTE metadata
+          inline_attrs <- kb_build_inline_attributes(meta_named)
+          
+          results <- lapply(seq_len(nrow(files)), function(i) {
+            fp    <- files$datapath[i]
+            name  <- files$name[i]
+            bytes <- readBin(fp, "raw", n = file.info(fp)$size)
+            mime  <- mime::guess_type(name) %||% "application/octet-stream"
+            
+            # Use title if provided, otherwise use filename
+            doc_title <- if (nzchar(input$title)) input$title else tools::file_path_sans_ext(name)
+            meta_named$title <- doc_title
+            inline_attrs <- kb_build_inline_attributes(meta_named)
+            
+            resp <- bed$ingest_knowledge_base_documents(
+              knowledgeBaseId = kb_id,
+              dataSourceId    = ds_id,
+              documents = list(list(
+                content = list(
+                  dataSourceType = "CUSTOM",
+                  custom = list(
+                    sourceType = "INLINE",
+                    inlineContent = list(
+                      type = "BYTE",
+                      byteContent = list(
+                        mimeType = mime,
+                        data     = bytes
+                      )
+                    ),
+                    customDocumentIdentifier = list(id = paste0("doc-", uuid::UUIDgenerate()))
+                  )
+                ),
+                metadata = list(
+                  type = "IN_LINE_ATTRIBUTE",
+                  inlineAttributes = inline_attrs
+                )
+              ))
+            )
+            
+            dd <- resp$documentDetails[[1]]
+            data.frame(
+              file       = name,
+              identifier = dd$identifier$custom$id %||% NA,
+              status     = dd$status %||% NA,
+              updatedAt  = as.character(dd$updatedAt %||% NA),
+              stringsAsFactors = FALSE
+            )
+          })
+          
+          values$upload_results <- do.call(rbind, results)
+          
+        } else {
+          stop(
+            "Data source type '", ds_type, "' is not supported for direct ingestion. ",
+            "Use S3 or CUSTOM for this API, or sync via the connector."
+          )
+        }
+        
+        # Success
+        values$upload_complete <- TRUE
+        values$status_message <- paste(
+          "Successfully uploaded", nrow(files), "file(s) to Knowledge Base!",
+          "\nDocuments are being ingested automatically and will be searchable in 1-5 minutes."
+        )
+        values$status_type <- "success"
+        
+        add_log(paste("Upload completed successfully:", nrow(files), "file(s)"))
+        add_log("Documents are being ingested automatically by AWS Bedrock")
+        
+        showNotification(
+          paste0("Successfully uploaded ", nrow(files), " file(s) to Knowledge Base!"),
+          type = "message",
+          duration = 5
+        )
+        
+      }, error = function(e) {
+        values$status_message <- paste("Upload failed:", e$message)
+        values$status_type <- "error"
+        add_log(paste("Upload failed:", e$message))
+        
+        showNotification(
+          paste("Upload failed:", e$message),
+          type = "error",
+          duration = 8
+        )
+      })
+    })
+    
+    # Output handlers
+    output$status_messages <- renderUI({
+      req(values$status_message)
+      
+      status_class <- paste0("kb-status-", values$status_type)
+      icon_name <- if (values$status_type == "success") "check-circle"
+      else if (values$status_type == "error") "exclamation-triangle"
+      else "info-circle"
+      
+      div(
+        class = paste("kb-status", status_class),
+        icon(icon_name),
+        " ",
+        values$status_message
+      )
+    })
+    
+    output$result <- renderTable({
+      req(values$upload_results)
+      values$upload_results
+    }, striped = TRUE, hover = TRUE, bordered = TRUE)
+    
+    output$activity_log <- renderText({
+      if (length(values$activity_log) == 0) {
+        "No activity yet. Select files and configure metadata to begin."
+      } else {
+        paste(rev(values$activity_log), collapse = "\n")
+      }
+    })
+    
+    # Conditional panel outputs
+    output$files_selected <- reactive({
+      values$files_selected
+    })
+    outputOptions(output, "files_selected", suspendWhenHidden = FALSE)
+    
+    output$upload_complete <- reactive({
+      values$upload_complete
+    })
+    outputOptions(output, "upload_complete", suspendWhenHidden = FALSE)
+    
+    return(values)
+  })
+}
+
+----- FILE: mod_ragnar_chat.R -----
+# modules/mod_ragnar_chat - Vector-only RAG 
+
+mod_ragnar_chat_ui <- function(id) {
+  ns <- NS(id)
+  
+  tagList(
+    tags$style(HTML("
+      .simple-rag-container {
+        background: #F8F9FA;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+      .simple-rag-header {
+        background: linear-gradient(135deg, #003366 0%, #0066cc 100%);
+        color: white;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        text-align: center;
+      }
+      .simple-rag-status {
+        background: #FFFFFF;
+        border: 1px solid #E6E8EC;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+      }
+      .status-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 8px;
+      }
+      .status-ready { background: #d4edda; color: #155724; }
+      .status-not-ready { background: #f8d7da; color: #721c24; }
+      .simple-rag-chat-container {
+        border: 2px solid #003366;
+        border-radius: 10px;
+        overflow: hidden;
+        height: 500px;
+      }
+      .chunks-display {
+        background: #f8f9fa;
+        border: 1px solid #e9ecef;
+        border-radius: 6px;
+        padding: 10px;
+        max-height: 200px;
+        overflow-y: auto;
+        font-family: 'Monaco', monospace;
+        font-size: 11px;
+      }
+    ")),
+    
+    div(class = "simple-rag-container",
+        
+        div(class = "simple-rag-header",
+            h3("Simple Vector RAG", style = "margin: 0; color: white;"),
+            p("Lightweight document Q&A with vector embeddings", 
+              style = "margin: 5px 0 0 0; opacity: 0.9; color: white;")
+        ),
+        
+        fluidRow(
+          column(4,
+                 
+                 div(class = "simple-rag-status",
+                     h5("System Status", style = "color: #003366; margin-bottom: 10px;"),
+                     uiOutput(ns("status_display")),
+                     tags$hr(style = "margin: 10px 0;"),
+                     div(class = "small text-muted",
+                         textOutput(ns("store_info"))
+                     )
+                 ),
+                 
+                 div(class = "simple-rag-status",
+                     h5("Configuration", style = "color: #003366; margin-bottom: 15px;"),
+                     
+                     selectInput(
+                       ns("embed_provider"),
+                       "Retrieval Method",
+                       choices = c(
+                         "Keyword Matching" = "keyword",
+                         "OpenAI Embeddings" = "openai"
+                       ),
+                       selected = "keyword"
+                     ),
+                     
+                     sliderInput(
+                       ns("top_k"),
+                       "Retrieved Chunks",
+                       min = 1, max = 10, value = 3, step = 1
+                     ),
+                     
+                     sliderInput(
+                       ns("chunk_size"),
+                       "Chunk Size (chars)",
+                       min = 200, max = 2000, value = 500, step = 100
+                     ),
+                     
+                     actionButton(
+                       ns("initialize"),
+                       "Initialize RAG System",
+                       class = "btn btn-primary",
+                       icon = icon("power-off"),
+                       style = "width: 100%;"
+                     )
+                 ),
+                 
+                 div(class = "simple-rag-status",
+                     h5("Upload Documents", style = "color: #003366; margin-bottom: 15px;"),
+                     
+                     fileInput(
+                       ns("docs"),
+                       label = NULL,
+                       multiple = TRUE,
+                       accept = c(".txt", ".md", ".csv"),
+                       placeholder = "Choose text files..."
+                     ),
+                     
+                     div(class = "small text-muted",
+                         "Supported: TXT, Markdown, CSV"
+                     )
+                 ),
+                 
+                 actionButton(
+                   ns("clear_store"),
+                   "Clear All Documents",
+                   class = "btn btn-warning btn-sm",
+                   style = "width: 100%; margin-top: 10px;"
+                 )
+          ),
+          
+          column(8,
+                 h4("Chat with Your Documents", style = "color: #003366; margin-bottom: 15px;"),
+                 
+                 div(class = "simple-rag-chat-container",
+                     shinychat::chat_ui(
+                       id = ns("chat"),
+                       height = "100%",
+                       placeholder = "Ask questions about your documents..."
+                     )
+                 ),
+                 
+                 div(style = "margin-top: 20px;",
+                     h5("Retrieved Context", style = "color: #003366;"),
+                     div(class = "chunks-display",
+                         verbatimTextOutput(ns("retrieved_chunks"))
+                     )
+                 )
+          )
+        )
+    )
+  )
+}
+
+mod_ragnar_chat_server <- function(id, aws_region = "us-east-1") {
+  moduleServer(id, function(input, output, session) {
+    
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    
+    # In-memory vector store
+    values <- reactiveValues(
+      documents = list(),       # List of documents with metadata
+      embeddings = list(),      # List of embedding vectors
+      chat_client = NULL,
+      initialized = FALSE,
+      last_retrieval = NULL,
+      doc_count = 0
+    )
+    
+    # Cosine similarity function
+    cosine_similarity <- function(a, b) {
+      sum(a * b) / (sqrt(sum(a^2)) * sqrt(sum(b^2)))
+    }
+    
+    # Simple text chunking
+    chunk_text <- function(text, chunk_size = 500, overlap = 50) {
+      text <- gsub("\\s+", " ", text)
+      text_len <- nchar(text)
+      
+      if (text_len <= chunk_size) {
+        return(list(text))
+      }
+      
+      chunks <- list()
+      start <- 1
+      
+      while (start <= text_len) {
+        end <- min(start + chunk_size - 1, text_len)
+        chunk <- substr(text, start, end)
+        chunks <- append(chunks, list(chunk))
+        start <- start + chunk_size - overlap
+      }
+      
+      chunks
+    }
+    
+    # Keyword matching function (no embeddings needed)
+    keyword_similarity <- function(query, text) {
+      # Simple TF-IDF-like scoring
+      query_words <- tolower(strsplit(query, "\\s+")[[1]])
+      query_words <- query_words[nchar(query_words) > 2]  # Remove short words
+      
+      text_lower <- tolower(text)
+      
+      # Count matching words
+      matches <- sum(sapply(query_words, function(word) {
+        grepl(word, text_lower, fixed = TRUE)
+      }))
+      
+      # Normalize by query length
+      if (length(query_words) == 0) return(0)
+      matches / length(query_words)
+    }
+    
+    # Embedding function
+    get_embedding <- function(text, provider) {
+      if (provider == "keyword") {
+        # Return NULL for keyword mode (we'll use keyword_similarity instead)
+        return(NULL)
+        
+      } else if (provider == "openai") {
+        # Use OpenAI embeddings
+        if (!nzchar(Sys.getenv("OPENAI_API_KEY"))) {
+          stop("OPENAI_API_KEY not set")
+        }
+        
+        response <- httr2::request("https://api.openai.com/v1/embeddings") %>%
+          httr2::req_headers(
+            Authorization = paste("Bearer", Sys.getenv("OPENAI_API_KEY")),
+            `Content-Type` = "application/json"
+          ) %>%
+          httr2::req_body_json(list(
+            input = text,
+            model = "text-embedding-3-small"
+          )) %>%
+          httr2::req_perform() %>%
+          httr2::resp_body_json()
+        
+        return(response$data[[1]]$embedding)
+      }
+    }
+    
+    # Initialize system
+    observeEvent(input$initialize, {
+      
+      tryCatch({
+        # Test embedding only if not using keyword mode
+        if (input$embed_provider != "keyword") {
+          test_embed <- get_embedding("test", input$embed_provider)
+          
+          if (is.null(test_embed) || length(test_embed) == 0) {
+            stop("Embedding test failed")
+          }
+        }
+        
+        # Create chat client
+        values$chat_client <- ellmer::chat_aws_bedrock(
+          model = "us.anthropic.claude-sonnet-4-20250514-v1:0",
+          system_prompt = paste(
+            "You are a helpful assistant with access to document context.",
+            "Use the provided context to answer questions accurately.",
+            "If the context doesn't contain relevant information, say so clearly.",
+            sep = "\n"
+          )
+        )
+        
+        values$initialized <- TRUE
+        
+        method_name <- if (input$embed_provider == "keyword") "keyword matching" else paste(input$embed_provider, "embeddings")
+        
+        shinychat::chat_append(
+          "chat",
+          sprintf("✓ RAG system initialized with %s!", method_name)
+        )
+        
+        showNotification("RAG system ready!", type = "message", duration = 3)
+        
+      }, error = function(e) {
+        shinychat::chat_append("chat", paste("✗ Initialization failed:", conditionMessage(e)))
+        showNotification(paste("Error:", conditionMessage(e)), type = "error", duration = 8)
+      })
+    })
+    
+    # Handle document uploads
+    observeEvent(input$docs, {
+      req(values$initialized, input$docs)
+      
+      total_files <- nrow(input$docs)
+      
+      withProgress(message = "Processing documents...", value = 0, {
+        
+        for (i in seq_len(total_files)) {
+          file_path <- input$docs$datapath[i]
+          file_name <- input$docs$name[i]
+          
+          incProgress(1 / total_files, detail = file_name)
+          
+          tryCatch({
+            # Read file
+            content <- readLines(file_path, warn = FALSE)
+            content <- paste(content, collapse = "\n")
+            
+            if (!nzchar(content)) {
+              stop("Empty file")
+            }
+            
+            # Chunk content
+            chunks <- chunk_text(content, input$chunk_size, overlap = 50)
+            
+            # Embed each chunk (or store as-is for keyword mode)
+            for (j in seq_along(chunks)) {
+              chunk_text <- chunks[[j]]
+              
+              # Get embedding (NULL for keyword mode)
+              embedding <- if (input$embed_provider == "keyword") {
+                NULL
+              } else {
+                get_embedding(chunk_text, input$embed_provider)
+              }
+              
+              # Store document chunk and embedding
+              doc_id <- length(values$documents) + 1
+              values$documents[[doc_id]] <- list(
+                id = doc_id,
+                filename = file_name,
+                chunk_index = j,
+                text = chunk_text
+              )
+              values$embeddings[[doc_id]] <- embedding
+            }
+            
+            values$doc_count <- values$doc_count + 1
+            
+            shinychat::chat_append(
+              "chat",
+              sprintf("✓ Ingested: %s (%d chunks)", file_name, length(chunks))
+            )
+            
+          }, error = function(e) {
+            shinychat::chat_append(
+              "chat",
+              sprintf("✗ Failed: %s - %s", file_name, conditionMessage(e))
+            )
+          })
+        }
+      })
+      
+      showNotification(paste("Processed", total_files, "files"), type = "message", duration = 3)
+    })
+    
+    # Chat handler
+    observeEvent(input$chat_user_input, {
+      req(values$chat_client, values$initialized, input$chat_user_input)
+      
+      user_msg <- input$chat_user_input
+      
+      tryCatch({
+        # Retrieve similar chunks
+        if (length(values$documents) > 0) {
+          
+          if (input$embed_provider == "keyword") {
+            # Use keyword matching
+            similarities <- sapply(values$documents, function(doc) {
+              keyword_similarity(user_msg, doc$text)
+            })
+          } else {
+            # Use embedding similarity
+            query_embed <- get_embedding(user_msg, input$embed_provider)
+            
+            similarities <- sapply(values$embeddings, function(emb) {
+              if (is.null(emb)) return(0)
+              cosine_similarity(query_embed, emb)
+            })
+          }
+          
+          # Get top-k
+          top_indices <- order(similarities, decreasing = TRUE)[1:min(input$top_k, length(similarities))]
+          
+          retrieved_docs <- values$documents[top_indices]
+          retrieved_scores <- similarities[top_indices]
+          
+          # Format context
+          context <- paste(
+            sapply(seq_along(retrieved_docs), function(i) {
+              sprintf("[Doc %d: %s, Chunk %d, Score: %.3f]\n%s",
+                      i, retrieved_docs[[i]]$filename, retrieved_docs[[i]]$chunk_index, 
+                      retrieved_scores[i], retrieved_docs[[i]]$text)
+            }),
+            collapse = "\n\n---\n\n"
+          )
+          
+          # Store for display
+          values$last_retrieval <- list(docs = retrieved_docs, scores = retrieved_scores)
+          
+          # Augmented prompt
+          augmented_msg <- sprintf(
+            "Context from documents:\n\n%s\n\n---\n\nUser question: %s",
+            context, user_msg
+          )
+          
+        } else {
+          augmented_msg <- user_msg
+          values$last_retrieval <- NULL
+        }
+        
+        # Get response
+        response <- values$chat_client$chat(augmented_msg)
+        shinychat::chat_append("chat", as.character(response))
+        
+      }, error = function(e) {
+        shinychat::chat_append("chat", paste("Error:", conditionMessage(e)))
+        showNotification(paste("Error:", conditionMessage(e)), type = "error", duration = 5)
+      })
+    })
+    
+    # Clear store
+    observeEvent(input$clear_store, {
+      values$documents <- list()
+      values$embeddings <- list()
+      values$doc_count <- 0
+      values$last_retrieval <- NULL
+      
+      shinychat::chat_append("chat", "✓ All documents cleared from memory")
+      showNotification("Documents cleared", type = "message", duration = 2)
+    })
+    
+    # Status display
+    output$status_display <- renderUI({
+      if (values$initialized) {
+        span(class = "status-badge status-ready", icon("check-circle"), " Ready")
+      } else {
+        span(class = "status-badge status-not-ready", icon("times-circle"), " Not Initialized")
+      }
+    })
+    
+    # Store info
+    output$store_info <- renderText({
+      if (!values$initialized) {
+        "Click 'Initialize RAG System' to begin"
+      } else {
+        paste0(
+          values$doc_count, " document(s) | ",
+          length(values$documents), " chunks | ",
+          input$embed_provider, " embeddings"
+        )
+      }
+    })
+    
+    # Retrieved chunks
+    output$retrieved_chunks <- renderText({
+      if (is.null(values$last_retrieval)) {
+        "No retrieval yet. Ask a question to see context."
+      } else {
+        paste(
+          sapply(seq_along(values$last_retrieval$docs), function(i) {
+            doc <- values$last_retrieval$docs[[i]]
+            score <- values$last_retrieval$scores[i]
+            sprintf(
+              "[%d] %s (chunk %d) | Score: %.3f\n%s\n",
+              i, doc$filename, doc$chunk_index, score,
+              substr(doc$text, 1, 150)
+            )
+          }),
+          collapse = "\n---\n"
+        )
+      }
+    })
+    
+    # Initial message
+    observe({
+      shinychat::chat_append(
+        "chat",
+        "Welcome to Simple Vector RAG! Click 'Initialize RAG System', then upload text documents to begin."
+      )
+    }) %>% bindEvent(TRUE, once = TRUE)
+    
+    return(values)
+  })
+}
+
+----- FILE: mod_retrieve.R -----
+# modules/mod_retrieve.R
+# Retrieve KB chunks for the most recent user prompt
+
+mod_retrieve_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    # Action
+    fluidRow(
+      column(
+        width = 8,
+        actionButton(ns("btn_retrieve"), "Retrieve Knowledge Base",
+                     class = "btn btn-success")
+      ),
+      column(
+        width = 4,
+        div(class = "meta", style = "text-align:right;",
+            downloadButton(ns("dl_csv"),  "Download CSV"),
+            downloadButton(ns("dl_json"), "Download JSON"))
+      )
+    ),
+    tags$hr(),
+    
+    # Prompt preview used for retrieval
+    tags$div(
+      class = "meta",
+      strong("Most recent user prompt: "),
+      textOutput(ns("prompt_preview"), inline = TRUE)
+    ),
+    
+    tags$br(),
+    
+    # Results
+    DT::dataTableOutput(ns("tbl_results")),
+    
+    tags$br(),
+    
+    # Fallback textual view if DT is unavailable
+    uiOutput(ns("text_results"))
+  )
+}
+
+mod_retrieve_server <- function(id, state) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    
+    # Local storage for the latest retrieval results
+    results_rv <- reactiveVal(NULL)
+    
+    # Helper: get most recent USER prompt from the transcript
+    latest_user_prompt <- reactive({
+      msgs <- state$messages %||% list()
+      if (!length(msgs)) return("")
+      # scan from end to beginning for role == "user"
+      for (i in seq_along(msgs)) {
+        m <- msgs[[length(msgs) - i + 1L]]
+        if (isTRUE(identical(m$role, "user")) && is.character(m$text) && nzchar(m$text)) {
+          return(m$text)
+        }
+      }
+      ""
+    })
+    
+    # Show a short preview of the prompt being used for retrieval
+    output$prompt_preview <- renderText({
+      txt <- latest_user_prompt()
+      if (!nzchar(txt)) return("(none)")
+      # truncate for display only
+      if (nchar(txt) > 200) paste0(substr(txt, 1, 200), "…") else txt
+    })
+    
+    # Click -> run retrieval against KB using the latest prompt
+    observeEvent(input$btn_retrieve, {
+      # Sanity checks
+      if (is.null(state$client)) {
+        showNotification("Not connected. Use 'Initiate chat' first.", type = "warning", duration = 5)
+        return()
+      }
+      prompt <- latest_user_prompt()
+      if (!nzchar(prompt)) {
+        showNotification("No user prompt found. Send a chat message first.", type = "warning", duration = 5)
+        return()
+      }
+      
+      # Run retrieval with progress UI
+      withProgress(message = "Retrieving from Knowledge Base…", value = 0, {
+        incProgress(0.2)
+        df <- tryCatch({
+          # Core call requested by you:
+          #   client$retrieve(<most recent prompt>, 5)
+          state$client$retrieve(prompt, 5)
+        }, error = function(e) {
+          showNotification(paste("Retrieve error:", conditionMessage(e)),
+                           type = "error", duration = 7)
+          NULL
+        })
+        incProgress(0.7)
+        
+        # Coerce and store
+        if (!is.null(df)) {
+          # Ensure data.frame for DT
+          if (!is.data.frame(df)) {
+            df <- tryCatch(as.data.frame(df), error = function(e) df)
+          }
+          results_rv(df)
+          state$retrieval_df <- df  # also expose in shared state if others need it
+        }
+        incProgress(0.1)
+      })
+    })
+    
+    # Render results (DT first, then text fallback)
+    output$tbl_results <- DT::renderDataTable({
+      df <- results_rv()
+      req(df)
+      
+      # Nice defaults if typical columns exist
+      # (title, uri, score, snippet, source_id, etc.)
+      disp <- df
+      # If there's a score column, move it earlier
+      if ("score" %in% names(disp)) {
+        ord <- c("title", "score", setdiff(names(disp), c("title", "score")))
+        disp <- disp[, intersect(ord, names(disp)), drop = FALSE]
+      }
+      
+      DT::datatable(
+        disp,
+        rownames = FALSE,
+        extensions = "Buttons",
+        options = list(
+          pageLength = 10,
+          dom = "Bfrtip",
+          buttons = c("copy", "csv", "excel", "print"),
+          scrollX = TRUE
+        )
+      )
+    })
+    
+    output$text_results <- renderUI({
+      df <- results_rv()
+      if (is.null(df)) {
+        div(class = "meta", "No results yet. Click “Retrieve Knowledge Base”.")
+      } else {
+        # Simple textual fallback (first few rows)
+        head_rows <- utils::head(df, 5)
+        preformatted <- paste(capture.output(print(head_rows)), collapse = "\n")
+        tags$pre(preformatted)
+      }
+    })
+    
+    # Downloads
+    output$dl_csv <- downloadHandler(
+      filename = function() paste0("kb_retrieve_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".csv"),
+      content = function(file) {
+        df <- results_rv()
+        if (is.null(df)) {
+          writeLines("", file)
+        } else {
+          utils::write.csv(df, file, row.names = FALSE, na = "")
+        }
+      }
+    )
+    
+    output$dl_json <- downloadHandler(
+      filename = function() paste0("kb_retrieve_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".json"),
+      content = function(file) {
+        df <- results_rv()
+        if (is.null(df)) {
+          writeLines("[]", file)
+        } else {
+          # Try to keep list-columns if present
+          jsonlite::write_json(df, file, dataframe = "rows", na = "null", auto_unbox = TRUE, pretty = TRUE)
+        }
+      }
+    )
+  })
+}
+
+
+----- FILE: mod_routedchat.R -----
+# RouterChain module integrated with NEPC branding and dynamic model switching
+library(shinyjs)
+
+mod_routed_chat_ui <- function(id) {
+  ns <- NS(id)
+  
+  tagList(
+    useShinyjs(),
+    
+    # Header matching NEPC branding style
+    div(
+      class = "app-header",
+      style = "text-align: center; margin-bottom: 20px;",
+      div(class = "brand", h2("RouterChain Assistant")),
+      tags$hr(style = "border: 1px solid #003366; margin: 0;")
+    ),
+
+    # Custom CSS adapted for NEPC branding
+    tags$style(HTML("
+      .routed-status-pill {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 8px;
+      }
+      .routed-status-on {
+        background: #EDF6D2;
+        color: #0A2300;
+        border: 1px solid #DCE8B2;
+      }
+      .routed-status-off {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      .model-change-indicator {
+        background: #fff3cd;
+        color: #856404;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        margin-left: 8px;
+      }
+    ")),
+    
+    sidebarLayout(
+      sidebarPanel(width = 4,
+        h4("RouterChain Settings", style = "color: #003366;"),
+        
+        # Current Route Display with icon
+        div(
+          class = "mb-3",
+          div(
+            style = "padding: 10px; background: #F8F9FA; border: 1px solid #E6E8EC; border-radius: 8px;",
+            div(
+              style = "display: flex; align-items: center;",
+              icon("route", style = "margin-right: 8px; color: #003366;"),
+              div(
+                strong("Current Route: ", style = "color: #003366;"),
+                textOutput(ns("current_route"), inline = TRUE)
+              )
+            )
+          )
+        ),
+        
+        div(class = "meta",
+             tags$span("Connected Model: ",
+                       textOutput(ns("label_actual"), inline = TRUE)),
+             uiOutput(ns("model_change_indicator"))
+        ),
+        
+        tags$hr(),
+        
+        # Route-to-Model Mapping Display
+        div(
+          style = "border: 1px solid #E6E8EC; border-radius: 10px; margin-top: 8px; margin-bottom: 8px;",
+          tags$details(
+            tags$summary(
+              style = "list-style: none; cursor: pointer; padding: 10px 12px; font-weight: 700; 
+                       border-radius: 10px; background: #F1F8FF; color: #003366; outline: none;",
+              "Route → Model Mapping"
+            ),
+            div(
+              style = "padding: 12px; background: #FFFFFF;",
+              uiOutput(ns("route_model_mapping"))
+            )
+          )
+        ),
+        
+        # System Prompt (read-only)
+        div(
+          style = "border: 1px solid #E6E8EC; border-radius: 10px; margin-top: 8px;",
+          tags$details(
+            tags$summary(
+              style = "list-style: none; cursor: pointer; padding: 10px 12px; font-weight: 700; 
+                       border-radius: 10px; background: #F8FBF1; color: #0A2300; outline: none;",
+              "System prompt (KB-first with graceful fallback)"
+            ),
+            div(
+              style = "padding: 12px; background: #FFFFFF;",
+              textAreaInput(
+                inputId = ns("system_prompt"),
+                label   = NULL,
+                width   = "100%",
+                height  = "120px",
+                placeholder = "System prompt will be shown here when connected..."
+              ),
+              div(class="meta", "RouterChain automatically connects when you access this tab.")
+            )
+          )
+        ),
+        
+        tags$hr(),
+        
+        h4("Status", style = "color: #003366;"),
+        uiOutput(ns("status_badges")),
+        
+        div(
+          class = "mt-3 text-muted small",
+          textOutput(ns("connection_status"))
+        ),
+        
+        tags$br(),
+        downloadButton(ns("dl_settings"), "Download settings (JSON)", class = "btn btn-default")
+      ),
+      
+      mainPanel(width = 8,
+        # Description box (like in reference image)
+        div(
+          style = "background: #f8f9fa; border: 1px solid #E6E8EC; border-radius: 10px; padding: 20px; margin-bottom: 20px; text-align: center;",
+          h3("RouterChain AI Assistant", style = "color: #003366; margin-bottom: 10px;"),
+          p("Intelligent routing for your AI conversations using your Knowledge Base.", style = "color: #666; margin-bottom: 15px;"),
+          div(
+            style = "display: flex; justify-content: center; gap: 10px; margin-bottom: 15px;",
+            span(
+              class = "nepc-routing-badge-primary",
+              "AI-Powered Routing"
+            ),
+            span(
+              class = "nepc-routing-badge-secondary",
+              "Knowledge Base Enhanced"
+            ),
+            span(
+              class = "nepc-routing-badge-info",
+              "Dynamic Model Selection"
+            )
+          )
+        ),
+        
+        # Chat interface using shinychat
+        div(
+          style = "border: 2px solid #003366; border-radius: 10px; overflow: hidden; height: 600px;",
+          
+          # Header
+          div(
+            style = "background: #003366; color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center;",
+            h4("RouterChain AI Assistant", style = "margin: 0; color: white;"),
+            div(
+              style = "display: flex; align-items: center; color: white;",
+              icon("route", style = "margin-right: 8px; color: white;"),
+              textOutput(ns("header_route"), inline = TRUE),
+              span(style = "margin: 0 10px; color: #ccc;", "|"),
+              icon("microchip", style = "margin-right: 8px; color: white;"),
+              textOutput(ns("header_model"), inline = TRUE)
+            )
+          ),
+          
+          # Shinychat interface
+          div(
+            style = "height: calc(100% - 69px);",
+            shinychat::chat_ui(
+              id = ns("chat"),
+              height = "100%",
+              width = "100%",
+              placeholder = "Type your message here...",
+              messages = list()
+            )
+          )
+        ),
+        
+        # Footer
+        div(
+          style = "border-top: 1px solid #E6E8EC; padding: 10px 15px; background: #F8F9FA;",
+          fluidRow(
+            column(6,
+              div(
+                class = "small",
+                style = "color: #666;",
+                strong("Route: "),
+                textOutput(ns("current_route_footer"), inline = TRUE),
+                " → ",
+                strong("Model: "),
+                textOutput(ns("current_model_footer"), inline = TRUE)
+              )
+            ),
+            column(6,
+              div(
+                class = "small text-end",
+                style = "color: #666;",
+                textOutput(ns("connection_status_footer"))
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+}
+
+mod_routed_chat_server <- function(id, model_choices, aws_region, kb_id, state) {
+  moduleServer(id, function(input, output, session) {
+    
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    cat("RouterChain module server initialized\n")
+    ns <- session$ns
+
+    # Helper maps
+    if (!exists("model_label_map", inherits = TRUE)) {
+      model_label_map <<- stats::setNames(model_choices, model_choices)
+    }
+    
+    pretty_label <- function(id) {
+      tryCatch({
+        idx <- match(id, unname(model_label_map))
+        if (!is.na(idx)) names(model_label_map)[idx] else id
+      }, error = function(e) id)
+    }
+    
+    # Get default model from global if available
+    default_model <- if (exists("default_fallback_model")) {
+      default_fallback_model
+    } else {
+      "anthropic.claude-3-5-sonnet-20240620-v1:0"
+    }
+    
+
+   
+
+  route_model_map <- list(
+      "code_assistant" = "us.anthropic.claude-sonnet-4-20250514-v1:0",  # Sonnet for complex coding
+      "data_analysis" = "us.anthropic.claude-opus-4-20250514-v1:0",      # Opus for deep analysis
+      "creative_writing" = "anthropic.claude-3-5-sonnet-20240620-v1:0", # sonnet for fast creative
+      "general_chat" = "us.anthropic.claude-3-5-haiku-20241022-v1:0"   # haiku for general chat
+    )
+
+ 
+    
+    # Ensure all mapped models exist in model_choices, fallback to default if not
+    for (route in names(route_model_map)) {
+      if (!route_model_map[[route]] %in% model_choices) {
+        cat(sprintf("Warning: Model %s for route %s not available, using default\n", 
+                    route_model_map[[route]], route))
+        route_model_map[[route]] <- default_model
+      }
+    }
+    
+    # Check if shinychat is available
+    if (!requireNamespace("shinychat", quietly = TRUE)) {
+      showNotification(
+        "The {shinychat} package is required for RouterChain chat interface.",
+        type = "error", duration = 8
+      )
+      return()
+    }
+
+    # RouterChain state
+    values <- reactiveValues(
+      current_route = "general_chat",
+      current_model = default_model,
+      chat_history = list(),
+      chat_initialized = FALSE,
+      kb_clients = list(),  # Store multiple KB clients for different models
+      model_just_changed = FALSE
+    )
+    
+    # Function to get or create KB client for a specific model
+    get_kb_client <- function(model_id) {
+      if (is.null(values$kb_clients[[model_id]])) {
+        cat(sprintf("Creating new KB client for model: %s\n", model_id))
+        
+        username <- session$user %||% Sys.getenv("USER") %||% "anonymous"
+        
+        # Base system prompt
+        base_prompt <- paste(
+          "You are ProCogiaGPT, an intelligent assistant for NEPC.",
+          "ALWAYS follow this policy:",
+          "",
+          sprintf("0) Personalization for Retrieval:"),
+          sprintf("   - When querying the Knowledge Base (KB), FIRST prioritize documents whose metadata attribute `uploader` equals \"%s\" (case-insensitive).", username),
+          "   - If there are not enough relevant matches for that uploader, expand to other organization documents.",
+          "",
+          "1) Knowledge-Base First:",
+          "   - Prefer the organization's Knowledge Base (KB) context that arrives with the prompt.",
+          "   - If the KB provides enough detail, answer using it and note that the answer was sourced from the KB.",
+          "",
+          "2) Graceful Fallback:",
+          "   - If the KB does NOT contain sufficient information to answer, explicitly state:",
+          '     "This was not found in the Knowledge Base. Here is a general answer."',
+          "   - Then provide the best possible answer using your general knowledge.",
+          "",
+          "3) Transparency:",
+          "   - Clearly indicate whether your answer came from the KB or from general knowledge.",
+          "   - When KB sources are provided, list their titles or identifiers when helpful.",
+          sep = "\n"
+        )
+        
+        # Create chat client for this specific model
+        chat_client <- ellmer::chat_aws_bedrock(
+          model = model_id,
+          system_prompt = base_prompt
+        )
+        
+        # Create KB client
+        kb_client <- KBClient$new(
+          kb_id = kb_id,
+          region = aws_region,
+          chat_client = chat_client
+        )
+        
+        values$kb_clients[[model_id]] <- kb_client
+      }
+      
+      return(values$kb_clients[[model_id]])
+    }
+    
+    # Auto-connect when module loads
+    observe({
+      if (!values$chat_initialized && nzchar(kb_id)) {
+        tryCatch({
+          cat("Attempting to auto-connect RouterChain...\n")
+          
+          # Initialize RouterChain destinations
+          destinations <- list(
+            "code_assistant" = "Help with coding, programming, debugging, and technical questions",
+            "data_analysis" = "Analyze data, create visualizations, statistical analysis, and data science tasks", 
+            "creative_writing" = "Creative tasks, writing, storytelling, and content generation",
+            "general_chat" = "General conversation, questions, and helpful assistance"
+          )
+          
+          # Only call if routerchainR is available
+          tryCatch({
+            routerchainR::set_destinations(destinations)
+            cat("RouterChain destinations set\n")
+          }, error = function(e) {
+            cat("routerchainR not available, using fallback routing\n")
+          })
+          
+          # Initialize with default model
+          values$current_route <- "general_chat"
+          values$current_model <- default_model
+          values$chat_initialized <- TRUE
+          
+          # Create initial KB client for default model
+          initial_client <- get_kb_client(default_model)
+          state$connected <- TRUE
+          state$current_route <- "general_chat"
+          
+          username <- session$user %||% Sys.getenv("USER") %||% "anonymous"
+          state$system_prompt <- paste(
+            "You are ProCogiaGPT, an intelligent assistant for NEPC.",
+            "ALWAYS follow this policy:",
+            "",
+            sprintf("0) Personalization for Retrieval:"),
+            sprintf("   - When querying the Knowledge Base (KB), FIRST prioritize documents whose metadata attribute `uploader` equals \"%s\" (case-insensitive).", username),
+            "   - If there are not enough relevant matches for that uploader, expand to other organization documents.",
+            "",
+            "1) Knowledge-Base First:",
+            "   - Prefer the organization's Knowledge Base (KB) context that arrives with the prompt.",
+            "   - If the KB provides enough detail, answer using it and note that the answer was sourced from the KB.",
+            "",
+            "2) Graceful Fallback:",
+            "   - If the KB does NOT contain sufficient information to answer, explicitly state:",
+            '     "This was not found in the Knowledge Base. Here is a general answer."',
+            "   - Then provide the best possible answer using your general knowledge.",
+            "",
+            "3) Transparency:",
+            "   - Clearly indicate whether your answer came from the KB or from general knowledge.",
+            "   - When KB sources are provided, list their titles or identifiers when helpful.",
+            sep = "\n"
+          )
+          
+          # Update system prompt display
+          updateTextAreaInput(session, "system_prompt", value = state$system_prompt)
+          
+          # Send welcome message - try without namespace
+          shinychat::chat_append(
+            "chat",
+            sprintf("RouterChain connected! Messages will be intelligently routed to the best model for each task.\nCurrent model: %s",
+                    pretty_label(default_model))
+          )
+          
+          cat("RouterChain auto-connection successful\n")
+          
+        }, error = function(e) {
+          cat("Auto-connection failed:", e$message, "\n")
+          values$current_route <- "Connection Failed"
+          shinychat::chat_append(
+            "chat",
+            paste("Auto-connection failed:", e$message)
+          )
+        })
+      }
+    })
+    
+    # Main chat logic - respond to user input
+    observeEvent(input$chat_user_input, {
+      req(input$chat_user_input)
+      
+      # Check if we have a connection
+      if (!isTRUE(state$connected)) {
+        shinychat::chat_append(
+          "chat",
+          "Please wait for RouterChain to initialize..."
+        )
+        return()
+      }
+      
+      user_message <- input$chat_user_input
+      cat("Received user message:", substr(user_message, 1, 50), "...\n")
+      
+      # Store user message in local history
+      values$chat_history <- append(values$chat_history, list(
+        list(timestamp = Sys.time(), role = "user", content = user_message)
+      ))
+      
+      tryCatch({
+        # RouterChain routing with fallback
+        routing_result <- tryCatch({
+          routerchainR::router_llm(user_message, model = default_model)
+        }, error = function(e) {
+          cat("RouterChain routing failed, using fallback\n")
+          # Fallback routing logic
+          if (grepl("code|programming|script|function|debug|compile|syntax", user_message, ignore.case = TRUE)) {
+            list(destination = "code_assistant")
+          } else if (grepl("data|analysis|chart|plot|visualization|statistics|regression", user_message, ignore.case = TRUE)) {
+            list(destination = "data_analysis")
+          } else if (grepl("write|story|creative|poem|fiction|narrative", user_message, ignore.case = TRUE)) {
+            list(destination = "creative_writing")
+          } else {
+            list(destination = "general_chat")
+          }
+        })
+        
+        destination <- routing_result$destination %||% "general_chat"
+        new_model <- route_model_map[[destination]] %||% default_model
+        
+        # Check if model changed
+        model_changed <- FALSE
+        if (new_model != values$current_model) {
+          model_changed <- TRUE
+          values$model_just_changed <- TRUE
+          cat(sprintf("Model changing from %s to %s\n", values$current_model, new_model))
+        }
+        
+        # Update current state
+        values$current_route <- destination
+        values$current_model <- new_model
+        state$current_route <- destination
+        
+        cat(sprintf("Message routed to: %s using model: %s\n", destination, new_model))
+        
+        # Get the appropriate KB client for this model
+        kb_client <- get_kb_client(new_model)
+        
+        # Get response from the model-specific client
+        response <- kb_client$chat(user_message)
+        cat("Response received, type:", class(response), "\n")
+        
+        # Normalize response text
+        if (is.null(response)) {
+          response_text <- "Error: Received null response from client"
+        } else if (length(response) == 0) {
+          response_text <- "Error: Received empty response from client"
+        } else if (inherits(response, "Turn")) {
+          response_text <- response$text()
+        } else {
+          response_text <- as.character(response)
+        }
+        
+        # Check if response_text is valid
+        if (is.null(response_text) || length(response_text) == 0 || !nzchar(response_text)) {
+          response_text <- "Error: Empty response after processing"
+        }
+        
+        # Add routing and model info to response
+        model_info <- if (model_changed) {
+          sprintf("\n\n*[Route: %s | Model switched to: %s]*", destination, pretty_label(new_model))
+        } else {
+          sprintf("\n\n*[Route: %s | Model: %s]*", destination, pretty_label(new_model))
+        }
+        
+        final_response <- paste0(response_text, model_info)
+        
+        cat("Final response (first 200 chars):", substr(final_response, 1, 200), "...\n")
+        
+        # Display complete response in chat
+        shinychat::chat_append(
+          "chat",
+          final_response
+        )
+        
+        cat("Response appended to chat successfully\n")
+        
+        # Store assistant message in local history
+        values$chat_history <- append(values$chat_history, list(
+          list(
+            timestamp = Sys.time(), 
+            role = "assistant", 
+            content = final_response, 
+            route = destination,
+            model = new_model
+          )
+        ))
+        
+        # Clear model change indicator after a delay
+        if (model_changed) {
+          shinyjs::delay(3000, {
+            values$model_just_changed <- FALSE
+          })
+        }
+        
+      }, error = function(e) {
+        error_message <- paste("Error:", conditionMessage(e))
+        cat("Error occurred:", error_message, "\n")
+        cat("Error details:", toString(e), "\n")
+        
+        # Display error in chat
+        shinychat::chat_append(
+          "chat",
+          error_message
+        )
+        
+        # Store error in history
+        values$chat_history <- append(values$chat_history, list(
+          list(timestamp = Sys.time(), role = "assistant", content = error_message)
+        ))
+        
+        showNotification(
+          paste("RouterChain error:", conditionMessage(e)),
+          type = "error",
+          duration = 5
+        )
+      })
+    })
+    
+    # Show route-to-model mapping
+    output$route_model_mapping <- renderUI({
+      tags$table(
+        style = "width: 100%; font-size: 12px;",
+        tags$tbody(
+          lapply(names(route_model_map), function(route) {
+            tags$tr(
+              tags$td(style = "padding: 4px; font-weight: 600;", route),
+              tags$td(style = "padding: 4px; text-align: right; color: #666;", 
+                      pretty_label(route_model_map[[route]]))
+            )
+          })
+        )
+      )
+    })
+    
+    # Model change indicator
+    output$model_change_indicator <- renderUI({
+      if (values$model_just_changed) {
+        span(class = "model-change-indicator", "Model Changed!")
+      }
+    })
+    
+    # Show current system prompt
+    observe({
+      if (!is.null(state$system_prompt)) {
+        updateTextAreaInput(session, "system_prompt", value = state$system_prompt)
+      }
+    })
+    
+    # Status badges
+    output$status_badges <- renderUI({
+      conn_pill <- if (isTRUE(state$connected)) {
+        span(class = "routed-status-pill routed-status-on", "Connected")
+      } else {
+        span(class = "routed-status-pill routed-status-off", "Disconnected")
+      }
+      # Count only user and assistant messages from chat history
+      message_count <- length(Filter(function(msg) msg$role %in% c("user", "assistant"), values$chat_history))
+      msgs_pill <- span(class = "routed-status-pill", sprintf("Messages: %d", message_count))
+      
+      # Add model count pill
+      models_in_use <- length(values$kb_clients)
+      models_pill <- span(class = "routed-status-pill", sprintf("Models loaded: %d", models_in_use))
+      
+      div(conn_pill, msgs_pill, models_pill)
+    })
+    
+    # Outputs for status display
+    output$current_route <- renderText({
+      if (state$connected) {
+        values$current_route %||% "general_chat"
+      } else {
+        "Not Connected"
+      }
+    })
+    
+    output$current_route_footer <- renderText({
+      values$current_route %||% "general_chat"
+    })
+    
+    output$current_model_footer <- renderText({
+      pretty_label(values$current_model) %||% "Not Connected"
+    })
+    
+    output$header_route <- renderText({
+      values$current_route %||% "general_chat"
+    })
+    
+    output$header_model <- renderText({
+      pretty_label(values$current_model) %||% "Not Connected"
+    })
+    
+    output$label_actual <- renderText({
+      if (state$connected) {
+        pretty_label(values$current_model)
+      } else {
+        "Not Connected"
+      }
+    })
+    
+    output$connection_status <- renderText({
+      if (state$connected) {
+        sprintf("Connected • RouterChain active with %d model(s) • Auto-connected", 
+                length(values$kb_clients))
+      } else {
+        "Connecting automatically..."
+      }
+    })
+    
+    output$connection_status_footer <- renderText({
+      if (state$connected) {
+        sprintf("Auto-connected • RouterChain active • %d model(s) loaded", 
+                length(values$kb_clients))
+      } else {
+        "Connecting..."
+      }
+    })
+    
+    # Download settings
+    output$dl_settings <- downloadHandler(
+      filename = function() sprintf("routedchat_settings_%s.json", format(Sys.time(), "%Y%m%d_%H%M%S")),
+      content = function(file) {
+        payload <- list(
+          aws_region = aws_region,
+          kb_id = kb_id,
+          current_model = pretty_label(values$current_model),
+          current_route = values$current_route,
+          route_model_mapping = lapply(route_model_map, pretty_label),
+          models_loaded = names(values$kb_clients),
+          connected = state$connected,
+          system_prompt = state$system_prompt,
+          module_type = "RouterChain_DynamicModel",
+          timestamp = Sys.time()
+        )
+        writeLines(jsonlite::toJSON(payload, auto_unbox = TRUE, pretty = TRUE), file)
+      }
+    )
+    
+    return(values)
+  })
+}
+
+----- FILE: mod_settings.R -----
+# mod_settings.R - Simplified version that uses the selected model
+
+mod_settings_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    # --- minimal styles for the collapsible header
+    tags$style(HTML("
+      .pcg-collapsible { border:1px solid #E6E8EC; border-radius:10px; margin-top:8px; }
+      .pcg-collapsible > summary {
+        list-style: none; cursor: pointer; padding:10px 12px; font-weight:700;
+        border-radius:10px; background:#F8FBF1; color:#0A2300; outline:none;
+      }
+      .pcg-collapsible > summary::-webkit-details-marker { display:none; }
+      .pcg-collapsible[open] > summary { border-bottom:1px solid #E6E8EC; }
+      .pcg-collapsible-body { padding:12px; background:#FFFFFF; }
+    ")),
+    
+    # Model picker
+    selectInput(ns("model"), "Model",
+                choices = list(".. select .." = ""),
+                selected = ""),
+    
+    tags$div(class = "meta",
+             tags$span("Connected Model: ",
+                       textOutput(ns("label_actual"), inline = TRUE))
+    ),
+    
+    # --- Collapsible System Prompt editor --------------------------------
+    tags$details(class = "pcg-collapsible", open = NA,
+                 tags$summary("System prompt (KB-first with graceful fallback)"),
+                 div(class = "pcg-collapsible-body",
+                     textAreaInput(
+                       inputId = ns("system_prompt"),
+                       label   = NULL,
+                       width   = "100%",
+                       height  = "120px",
+                       placeholder = "Type system instructions that the assistant should always follow…"
+                     ),
+                     fluidRow(
+                       column(7, tags$div(class="meta", "Used when connecting / sending messages.")),
+                       column(5, div(style="text-align:right;",
+                                     actionButton(ns("save_prompt"), "Save prompt", class = "btn btn-default btn-sm")
+                       ))
+                     )
+                 )
+    ),
+    # ---------------------------------------------------------------------
+    
+    tags$br(),
+    actionButton(ns("connect"), "Initiate chat", class = "btn btn-primary"),
+    tags$br(), tags$br(),
+    downloadButton(ns("dl_settings"), "Download settings (JSON)")
+  )
+}
+
+mod_settings_server <- function(id, model_choices, aws_region, kb_id, state) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    
+    # --- Username helpers ------------------
+    derive_username <- function() {
+      session$user %||% Sys.getenv("CONNECT_USERNAME") %||%
+        Sys.getenv("USER") %||% Sys.getenv("USERNAME") %||% "anonymous"
+    }
+    username_rv <- reactiveVal(derive_username())
+    
+    # ---- Default KB-first system prompt --------------------
+    make_default_system_prompt <- function(user) {
+      paste(
+        "You are ProCogiaGPT, a secure assistant for ProCogia.",
+        "ALWAYS follow this policy:",
+        "",
+        "0) Personalization for Retrieval:",
+        sprintf("   - When querying the Knowledge Base (KB), FIRST prioritize documents whose metadata attribute `uploader` equals \"%s\" (case-insensitive).", user),
+        "   - If there are not enough relevant matches for that uploader, expand to other organization documents.",
+        "",
+        "1) Knowledge-Base First:",
+        "   - Prefer the organization's Knowledge Base (KB) context that arrives with the prompt.",
+        "   - If the KB provides enough detail, answer using it and note that the answer was sourced from the KB.",
+        "",
+        "2) Graceful Fallback:",
+        "   - If the KB does NOT contain sufficient information to answer, explicitly state:",
+        '     \"This was not found in the Knowledge Base. Here is a general answer.\"',
+        "   - Then provide the best possible answer using your general knowledge.",
+        "",
+        "3) Transparency:",
+        "   - Clearly indicate whether your answer came from the KB or from general knowledge.",
+        "   - When KB sources are provided, list their titles or identifiers when helpful.",
+        sep = "\n"
+      )
+    }
+    prompt_rv <- reactiveVal(make_default_system_prompt(derive_username()))
+    
+    # Helper function for model labels
+    pretty_label <- function(id) {
+      if (!exists("model_label_map") || is.null(id) || id == "") return("")
+      label <- model_label_map[id]
+      if (!is.na(label) && length(label) > 0) names(label) else id
+    }
+    
+    # Track the actual connected model
+    actual_model_rv <- reactiveVal("")
+    
+    # Populate model dropdown
+    observe({
+      req(exists("usable_models"), exists("model_label_map"))
+      
+      choices <- setNames(
+        usable_models,
+        sapply(usable_models, pretty_label)
+      )
+      choices <- c(".. select .." = "", choices)
+      
+      updateSelectInput(session, "model", choices = choices, selected = "")
+    })
+    
+    # Initialize system prompt
+    observe({
+      if (!isTruthy(input$system_prompt)) {
+        updateTextAreaInput(session, "system_prompt", value = prompt_rv())
+      }
+    })
+    
+    # Save system prompt
+    observeEvent(input$save_prompt, {
+      new_val <- input$system_prompt %||% make_default_system_prompt(username_rv())
+      if (!nzchar(new_val)) new_val <- make_default_system_prompt(username_rv())
+      prompt_rv(new_val)
+      showNotification("System prompt saved.", type = "message", duration = 3)
+    })
+    
+    # Display connected model
+    output$label_actual <- renderText({
+      model_id <- actual_model_rv()
+      if (nzchar(model_id)) {
+        pretty_label(model_id)
+      } else {
+        "Not connected"
+      }
+    })
+    
+    # Connect to Bedrock + KB using SELECTED model
+    observeEvent(input$connect, {
+      # Validation
+      if (!nzchar(kb_id)) {
+        showModal(modalDialog(
+          title = "Missing AWS_KB_ID",
+          "Environment variable AWS_KB_ID is not set. Please set it and restart the app.",
+          easyClose = TRUE, footer = modalButton("OK")
+        ))
+        return()
+      }
+      
+      if (!nzchar(input$model)) {
+        showModal(modalDialog(
+          title = "Model not selected",
+          "Please choose a model before connecting.",
+          easyClose = TRUE, footer = modalButton("OK")
+        ))
+        return()
+      }
+      
+      # Use the SELECTED model
+      selected_model <- input$model
+      
+      # Update username
+      username_rv(derive_username())
+      
+      tryCatch({
+        # Create chat client with selected model
+        chat <- ellmer::chat_aws_bedrock(
+          model = selected_model,
+          system_prompt = isolate(prompt_rv())
+        )
+        
+        # Create KB client
+        cli <- KBClient$new(
+          kb_id = kb_id,
+          region = "us-east-1",
+          chat_client = chat
+        )
+        
+        # Update state
+        state$client <- cli
+        state$connected <- TRUE
+        actual_model_rv(selected_model)
+        
+        # Success message
+        msg <- sprintf("Connected to %s with KB: %s", 
+                      pretty_label(selected_model), 
+                      kb_id)
+        state$messages <- append(state$messages, 
+                               list(list(role = "system", text = msg)))
+        showNotification("Connected successfully!", type = "message", duration = 4)
+        
+      }, error = function(e) {
+        state$connected <- FALSE
+        showModal(modalDialog(
+          title = "Connection error",
+          paste("Could not initialize KB client:", conditionMessage(e)),
+          easyClose = TRUE, footer = modalButton("OK")
+        ))
+      })
+    })
+    
+    # Download settings
+    output$dl_settings <- downloadHandler(
+      filename = function() {
+        sprintf("settings_%s.json", format(Sys.time(), "%Y%m%d_%H%M%S"))
+      },
+      content = function(file) {
+        payload <- list(
+          aws_region = aws_region,
+          kb_id = kb_id,
+          model = actual_model_rv(),
+          model_label = pretty_label(actual_model_rv()),
+          connected = isTRUE(state$connected),
+          system_prompt = isolate(prompt_rv()),
+          username = username_rv()
+        )
+        writeLines(jsonlite::toJSON(payload, auto_unbox = TRUE, pretty = TRUE), file)
+      }
+    )
+    
+    # Return values for other modules
+    list(
+      model_id = reactive(actual_model_rv()),
+      model_label = reactive(pretty_label(actual_model_rv())),
+      connected = reactive(isTRUE(state$connected)),
+      client = reactive(state$client),
+      system_prompt = reactive(prompt_rv()),
+      username = reactive(username_rv())
+    )
+  })
+}
+
+----- FILE: mod_settings2.R -----
+# mod_settings2.R
+
+mod_settings2_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    # --- minimal styles for the collapsible header
+    tags$style(HTML("
+      .pcg-collapsible { border:1px solid #E6E8EC; border-radius:10px; margin-top:8px; }
+      .pcg-collapsible > summary {
+        list-style: none; cursor: pointer; padding:10px 12px; font-weight:700;
+        border-radius:10px; background:#F8FBF1; color:#0A2300; outline:none;
+      }
+      .pcg-collapsible > summary::-webkit-details-marker { display:none; }
+      .pcg-collapsible[open] > summary { border-bottom:1px solid #E6E8EC; }
+      .pcg-collapsible-body { padding:12px; background:#FFFFFF; }
+    ")),
+    
+    # Connection Status & Model routing indicator
+    div(
+      class = "mb-3",
+      div(
+        class = "alert alert-info d-flex align-items-center",
+        icon("route", class = "me-2"),
+        div(
+          strong("Current Route: "),
+          textOutput(ns("current_route"), inline = TRUE)
+        )
+      )
+    ),
+    
+    tags$div(class = "meta",
+             tags$span("Connected Model: ",
+                       textOutput(ns("label_actual"), inline = TRUE))
+    ),
+    
+    # --- Collapsible System Prompt editor (read-only) --------------------------------
+    tags$details(class = "pcg-collapsible", open = NA,
+                 tags$summary("System prompt (KB-first with graceful fallback)"),
+                 div(class = "pcg-collapsible-body",
+                     textAreaInput(
+                       inputId = ns("system_prompt"),
+                       label   = NULL,
+                       width   = "100%",
+                       height  = "120px",
+                       placeholder = "System prompt will be shown here when connected..."
+                     ),
+                     div(class="meta", "RouterChain automatically connects when you access this tab.")
+                 )
+    ),
+    
+    # Connection status
+    div(
+      class = "mt-3 text-muted small",
+      textOutput(ns("connection_status"))
+    ),
+    
+    downloadButton(ns("dl_settings"), "Download settings (JSON)")
+  )
+}
+
+mod_settings2_server <- function(id, model_choices, aws_region, kb_id, state) {
+  moduleServer(id, function(input, output, session) {
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    
+    # Helper maps
+    if (!exists("model_label_map", inherits = TRUE)) {
+      model_label_map <<- stats::setNames(model_choices, model_choices)
+    }
+    
+    pretty_label <- function(id) {
+      tryCatch({
+        idx <- match(id, unname(model_label_map))
+        if (!is.na(idx)) names(model_label_map)[idx] else id
+      }, error = function(e) id)
+    }
+    
+    # Fixed RouterChain model
+    forced_model_id <- default_fallback_model
+    
+    # Show current system prompt from state
+    observe({
+      if (!is.null(state$system_prompt)) {
+        updateTextAreaInput(session, "system_prompt", value = state$system_prompt)
+      }
+    })
+    
+    # Outputs
+    output$label_actual <- renderText({
+      if (state$connected) {
+        pretty_label(forced_model_id)
+      } else {
+        "Not Connected"
+      }
+    })
+    
+    output$current_route <- renderText({
+      if (state$connected) {
+        state$current_route %||% "RouterChain Initialized"
+      } else {
+        "Not Connected"
+      }
+    })
+    
+    output$connection_status <- renderText({
+      if (state$connected) {
+        "Connected • RouterChain active with Knowledge Base • Auto-connected"
+      } else {
+        "Connecting automatically..."
+      }
+    })
+    
+    # Download settings
+    output$dl_settings <- downloadHandler(
+      filename = function() sprintf("routerchain_settings_%s.json", format(Sys.time(), "%Y%m%d_%H%M%S")),
+      content = function(file) {
+        payload <- list(
+          aws_region = aws_region,
+          kb_id = kb_id,
+          model_actual = pretty_label(forced_model_id),
+          connected = state$connected,
+          system_prompt = state$system_prompt,
+          module_type = "RouterChain_Auto"
+        )
+        writeLines(jsonlite::toJSON(payload, auto_unbox = TRUE, pretty = TRUE), file)
+      }
+    )
+  })
+}
+
+----- FILE: mod_shiny_chat.R -----
+# modules/mod_shiny_chat.R
+# Shiny Chat module using the {shinychat} package
+# Uses global state and existing ellmer client from settings
+
+mod_shiny_chat_ui <- function(id) {
+  ns <- NS(id)
+  
+  # Check if shinychat is available
+  if (!requireNamespace("shinychat", quietly = TRUE)) {
+    return(
+      div(
+        class = "alert alert-warning",
+        style = "margin: 20px;",
+        h4("Package Required"),
+        p("The {shinychat} package is required for this module."),
+        p("Install it with: ", code("install.packages('shinychat')")),
+        p("Or from GitHub: ", code("pak::pak('posit-dev/shinychat')"))
+      )
+    )
+  }
+  
+  tagList(
+    # Custom CSS for better integration
+    tags$style(HTML("
+      .shinychat-container {
+        height: 600px;
+        border: 1px solid #E6E8EC;
+        border-radius: 10px;
+        background: #FFFFFF;
+        overflow: hidden;
+      }
+      .shinychat-controls {
+        background: #F8F9FA;
+        border: 1px solid #E6E8EC;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 20px;
+      }
+      .shinychat-status {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+      .status-ready {
+        background: #D1ECF1;
+        color: #0C5460;
+        border: 1px solid #BEE5EB;
+      }
+      .status-not-ready {
+        background: #F8D7DA;
+        color: #721C24;
+        border: 1px solid #F5C6CB;
+      }
+    ")),
+    
+    # Header
+    div(
+      class = "app-header",
+      style = "text-align: center; margin-bottom: 20px;",
+      div(class = "brand", h2("Shiny Chat Interface")),
+      tags$hr(style = "border: 1px solid #003366; margin: 0;")
+    ),
+    
+    # Status and controls
+    div(class = "shinychat-controls",
+      h4("Chat Status"),
+      uiOutput(ns("connection_status")),
+      
+      tags$hr(),
+      
+      h5("Chat Actions"),
+      actionButton(
+        ns("clear_chat"),
+        "Clear Chat",
+        class = "btn btn-warning btn-sm"
+      ),
+      
+      downloadButton(
+        ns("download_chat"),
+        "Export Chat",
+        class = "btn btn-info btn-sm",
+        style = "margin-left: 10px;"
+      ),
+      
+      tags$div(class = "meta", style = "margin-top: 10px;",
+        "This chat uses the {shinychat} package with your configured model and KB settings"
+      )
+    ),
+    
+    # Chat interface
+    div(
+      class = "shinychat-container",
+      shinychat::chat_ui(
+        id = ns("chat"),
+        height = "100%",
+        width = "100%",
+        placeholder = "Type your message here...",
+        messages = list(
+          list(role = "assistant", content = "Hello! I'm ready to help. The chat is connected to your configured model and knowledge base.")
+        )
+      )
+    ),
+    
+    # Footer
+    tags$div(class = "footer meta", style = "margin-top: 15px;",
+      "Powered by {shinychat} with {ellmer} for AWS Bedrock integration"
+    )
+  )
+}
+
+mod_shiny_chat_server <- function(id, state) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
+    
+    # Check if shinychat is available
+    if (!requireNamespace("shinychat", quietly = TRUE)) {
+      return()
+    }
+    
+    # Local storage for chat history (for export)
+    chat_history <- reactiveVal(list())
+    
+    # Connection status based on global state
+    output$connection_status <- renderUI({
+      if (isTRUE(state$connected) && !is.null(state$client)) {
+        div(
+          class = "shinychat-status status-ready",
+          icon("check-circle"), " Ready - Using configured model and KB"
+        )
+      } else {
+        div(
+          class = "shinychat-status status-not-ready",
+          icon("times-circle"), " Not Connected - Use Settings panel to connect first"
+        )
+      }
+    })
+    
+    # Main chat logic - respond to user input
+    observeEvent(input$chat_user_input, {
+      
+      # Check if we have a connected client
+      if (!isTRUE(state$connected) || is.null(state$client)) {
+        shinychat::chat_append(
+          "chat",  
+          "❌ Please connect first using the Settings panel on the left."
+        )
+        return()
+      }
+      
+      user_message <- input$chat_user_input
+      
+      # Store user message in LOCAL history for export
+      current_history <- chat_history()
+      current_history <- append(current_history, list(
+        list(timestamp = Sys.time(), role = "user", content = user_message)
+      ))
+      
+      # ALSO store user message in GLOBAL state so Retrieve tab can access it
+      state$messages <- append(state$messages %||% list(), list(
+        list(role = "user", text = user_message)
+      ))
+      
+      tryCatch({
+        # Use the KBClient for proper Knowledge Base integration
+        cat("Calling state$client$chat with message:", substr(user_message, 1, 50), "...\n")
+        response <- state$client$chat(user_message)
+        cat("Response received, type:", class(response), "length:", length(response), "\n")
+        
+        # Debug: Print the raw response structure
+        if (is.null(response)) {
+          cat("Response is NULL\n")
+          response_text <- "Error: Received null response from client"
+        } else if (length(response) == 0) {
+          cat("Response has zero length\n") 
+          response_text <- "Error: Received empty response from client"
+        } else {
+          cat("Response content preview:", substr(as.character(response), 1, 100), "...\n")
+          
+          # Normalize response
+          if (is.list(response) && !is.null(response$text)) {
+            response_text <- as.character(response$text)
+          } else {
+            response_text <- as.character(response)
+          }
+          
+          # Check if response_text is empty after conversion
+          if (is.null(response_text) || length(response_text) == 0 || !nzchar(response_text)) {
+            response_text <- "Error: Empty response after processing"
+          }
+        }
+        
+        cat("Final response_text:", substr(response_text, 1, 100), "...\n")
+        
+        # Display complete response in chat
+        shinychat::chat_append("chat", response_text)
+        
+        # Store assistant message in LOCAL history for export
+        current_history <- append(current_history, list(
+          list(timestamp = Sys.time(), role = "assistant", content = response_text)
+        ))
+        chat_history(current_history)
+        
+        # ALSO store assistant message in GLOBAL state
+        state$messages <- append(state$messages %||% list(), list(
+          list(role = "assistant", text = response_text)
+        ))
+        
+        # Update last_reply for compatibility with other modules
+        state$last_reply <- response_text
+        
+      }, error = function(e) {
+        error_message <- paste("Error:", conditionMessage(e))
+        cat("Error occurred:", error_message, "\n")
+        
+        shinychat::chat_append("chat", error_message)
+        
+        # Store error in LOCAL history
+        current_history <- append(current_history, list(
+          list(timestamp = Sys.time(), role = "assistant", content = error_message)
+        ))
+        chat_history(current_history)
+        
+        # ALSO store error in GLOBAL state
+        state$messages <- append(state$messages %||% list(), list(
+          list(role = "assistant", text = error_message)
+        ))
+        
+        showNotification(
+          paste("Chat error:", conditionMessage(e)),
+          type = "error",
+          duration = 5
+        )
+      })
+    })
+    
+    # Clear chat functionality
+    observeEvent(input$clear_chat, {
+      # Reset local chat history for exports
+      chat_history(list())
+      
+      # Use shinychat's built-in clear function to clear the visual interface
+      shinychat::chat_clear("chat")
+      
+      # Show a fresh welcome message after clearing
+      shinychat::chat_append("chat", 
+        "Chat cleared! Ready for a new conversation. I'm still connected to your configured model and knowledge base."
+      )
+      
+      showNotification("Chat cleared", type = "message", duration = 2)
+    })
+    
+    # Download chat history
+    output$download_chat <- downloadHandler(
+      filename = function() {
+        paste0("shinychat_export_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".json")
+      },
+      content = function(file) {
+        chat_data <- list(
+          export_timestamp = Sys.time(),
+          app_info = "NEPC Shiny Chat Module",
+          model_info = list(
+            connected = isTRUE(state$connected),
+            model = if (!is.null(state$client)) "From global settings" else "Not connected"
+          ),
+          messages = chat_history()
+        )
+        
+        jsonlite::write_json(
+          chat_data,
+          file,
+          pretty = TRUE,
+          auto_unbox = TRUE
+        )
+      }
+    )
+    
+    # Return reactive values for debugging/integration
+    return(
+      list(
+        chat_history = reactive(chat_history()),
+        is_ready = reactive(isTRUE(state$connected) && !is.null(state$client))
+      )
+    )
+  })
+}
+
+----- FILE: mod_status.R -----
+# modules/mod_status.R
+mod_status_ui <- function(id) {
+  ns <- NS(id)
+  tagList(
+    uiOutput(ns("status_badges")),
+    tags$div(class = "meta", "Chat runs via: ellmer::chat_aws_bedrock() + kbretrieveR::KBClient")
+  )
+}
+
+mod_status_server <- function(id, state) {
+  moduleServer(id, function(input, output, session) {
+    ns <- session$ns
+    
+    output$status_badges <- renderUI({
+      conn_pill <- if (isTRUE(state$connected)) {
+        span(class = "status-pill status-on", "Connected")
+      } else {
+        span(class = "status-pill status-off", "Disconnected")
+      }
+      msgs_pill <- span(class = "status-pill", sprintf("Messages: %d", length(state$messages %||% list())))
+      div(conn_pill, msgs_pill)
+    })
+    
+
+  })
+}
+
+
+----- FILE: mod_url_scrape.R -----
+# modules/mod_url_scrape.R - FIXED VERSION
+
+mod_url_scrape_ui <- function(id) {
+  ns <- NS(id)
+  
+  tagList(
+    # Custom CSS
+    tags$style(HTML("
+      .url-scrape-container {
+        background: #F8F9FA;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        border: 1px solid #E6E8EC;
+      }
+      
+      .url-input-section {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+        border: 1px solid #E6E8EC;
+      }
+      
+      .scrape-status {
+        padding: 10px;
+        border-radius: 6px;
+        margin: 10px 0;
+        font-weight: 500;
+      }
+      
+      .scrape-status-success {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      
+      .scrape-status-error {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      
+      .scrape-status-info {
+        background: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+      }
+      
+      .content-preview {
+        background: #f8f9fa;
+        border: 1px solid #e9ecef;
+        border-radius: 6px;
+        padding: 15px;
+        max-height: 300px;
+        overflow-y: auto;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+      
+      .metadata-section {
+        background: #FFFFFF;
+        border-radius: 8px;
+        padding: 20px;
+        margin: 15px 0;
+        border-left: 4px solid #003366;
+      }
+      
+      .upload-ready-section {
+        background: linear-gradient(135deg, #0066cc 0%, #003366 100%);
+        color: white;
+        border-radius: 8px;
+        padding: 20px;
+        text-align: center;
+        margin: 20px 0;
+      }
+      
+      .upload-results {
+        background: #FFFFFF;
+        border: 2px solid #28a745;
+        border-radius: 8px;
+        padding: 20px;
+        margin-top: 20px;
+      }
+    ")),
+    
+    div(class = "url-scrape-container",
+        
+        # Header
+        div(
+          style = "background: linear-gradient(135deg, #003366 0%, #0066cc 100%); color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px;",
+          h3("URL Scraper & KB Upload", style = "margin: 0; color: white;"),
+          p("Scrape web content and upload directly to Knowledge Base", 
+            style = "margin: 5px 0 0 0; opacity: 0.9; color: white;")
+        ),
+        
+        # URL Input Section
+        div(class = "url-input-section",
+            h4("Website URL", style = "color: #003366; margin-bottom: 15px;"),
+            
+            fluidRow(
+              column(8,
+                textInput(
+                  ns("url_input"),
+                  label = NULL,
+                  placeholder = "Enter website URL (e.g., https://example.com/article)",
+                  width = "100%"
+                )
+              ),
+              column(4,
+                actionButton(
+                  ns("scrape_btn"),
+                  "Scrape URL",
+                  class = "btn btn-primary",
+                  icon = icon("globe"),
+                  style = "width: 100%; margin-top: 0px;"
+                )
+              )
+            ),
+            
+            # Quick URL examples
+            div(
+              style = "margin-top: 10px;",
+              strong("Quick Examples:"),
+              br(),
+              actionLink(ns("example_1"), "Wikipedia Article", 
+                        style = "margin-right: 15px; color: #0066CC;"),
+              actionLink(ns("example_2"), "GitHub README", 
+                        style = "margin-right: 15px; color: #0066CC;"),
+              actionLink(ns("example_3"), "News Article", 
+                        style = "color: #0066CC;")
+            )
+        ),
+        
+        # Status Messages
+        uiOutput(ns("status_messages")),
+        
+        # Content Preview (shown after scraping)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("content_available")),
+          h4("Scraped Content Preview", style = "color: #003366"),
+          div(class = "content-preview",
+              textOutput(ns("content_preview"))
+          )
+        ),
+        
+        # Metadata Section (shown after scraping)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("content_available")),
+          div(class = "metadata-section",
+              h4("Document Metadata & KB Upload", style = "color: #003366; margin-bottom: 20px;"),
+              
+              # Row 1: Title and Uploader
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("doc_title"),
+                    "Document Title *",
+                    placeholder = "Auto-detected from webpage"
+                  )
+                ),
+                column(6,
+                  textInput(
+                    ns("uploader"),
+                    "Uploader *",
+                    placeholder = "Your username"
+                  )
+                )
+              ),
+              
+              # Row 2: Tags and Document Type
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("tags"),
+                    "Tags (comma-separated) *",
+                    placeholder = "web-scraped, article, research"
+                  )
+                ),
+                column(6,
+                  selectInput(
+                    ns("doctype"),
+                    "Document Type",
+                    choices = c(
+                      "Website" = "website",
+                      "Article" = "article",
+                      "Documentation" = "documentation",
+                      "Research" = "research",
+                      "Guide" = "guide",
+                      "Report" = "report",
+                      "Policy" = "policy",
+                      "Other" = "other"
+                    ),
+                    selected = "website"
+                  )
+                )
+              ),
+              
+              # Row 3: Project and Version
+              fluidRow(
+                column(6,
+                  textInput(
+                    ns("project"),
+                    "Project (optional)",
+                    placeholder = "Related project name"
+                  )
+                ),
+                column(6,
+                  numericInput(
+                    ns("version"),
+                    "Version (optional)",
+                    value = NA,
+                    min = 0,
+                    step = 1
+                  )
+                )
+              ),
+              
+              # Row 4: Published checkbox and S3 prefix
+              fluidRow(
+                column(6,
+                  checkboxInput(
+                    ns("published"),
+                    "Published?",
+                    value = TRUE
+                  )
+                ),
+                column(6,
+                  textInput(
+                    ns("s3_prefix"),
+                    "S3 Key Prefix",
+                    value = "kb/url-scraped/"
+                  )
+                )
+              ),
+              
+              # Row 5: Extra metadata
+              fluidRow(
+                column(12,
+                  textAreaInput(
+                    ns("extra_kv"),
+                    "Extra metadata (key=value per line)",
+                    placeholder = "source_domain=example.com\ncontent_type=article",
+                    rows = 3,
+                    width = "100%"
+                  )
+                )
+              )
+          )
+        ),
+        
+        # Upload Section (shown after scraping)
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("content_available")),
+          
+          div(class = "upload-ready-section",
+              h4("Ready to Upload", style = "color: white; margin-bottom: 15px;"),
+              p("Review the metadata above, then upload to Knowledge Base", 
+                style = "color: white; opacity: 0.9; margin-bottom: 20px;"),
+              
+              actionButton(
+                ns("upload_btn"),
+                "Upload to Knowledge Base",
+                class = "btn btn-light btn-lg",
+                icon = icon("cloud-upload"),
+                style = "padding: 12px 30px; font-size: 16px;"
+              )
+          )
+        ),
+        
+        # Upload Results Section
+        conditionalPanel(
+          condition = sprintf("output['%s'] == true", ns("upload_complete")),
+          
+          div(class = "upload-results",
+              h4("Upload Complete ✓", style = "color: #28a745; margin-bottom: 15px;"),
+              tableOutput(ns("result_table"))
+          )
+        ),
+        
+        # Activity Log
+        div(
+          style = "margin-top: 30px;",
+          h4("Activity Log", style = "color: #003366"),
+          div(
+            style = "max-height: 200px; overflow-y: auto; background: #f8f9fa; padding: 10px; border: 1px solid #e9ecef; border-radius: 4px;",
+            verbatimTextOutput(ns("activity_log"))
+          )
+        )
+    )
+  )
+}
+
+mod_url_scrape_server <- function(id, kb_id, ds_id, bucket, region = "us-east-1") {
+  moduleServer(id, function(input, output, session) {
+    
+    ns <- session$ns
+    `%||%` <- function(a, b) if (is.null(a) || length(a) == 0 || (is.character(a) && !nzchar(a))) b else a
+    
+    # Reactive values
+    values <- reactiveValues(
+      scraped_content = NULL,
+      scraped_metadata = NULL,
+      content_available = FALSE,
+      upload_complete = FALSE,
+      activity_log = character(0),
+      status_message = NULL,
+      status_type = "info",
+      upload_results = NULL
+    )
+    
+    # Helper: Add to log
+    add_log <- function(message) {
+      timestamp <- format(Sys.time(), "%H:%M:%S")
+      log_entry <- paste0("[", timestamp, "] ", message)
+      values$activity_log <- c(values$activity_log, log_entry)
+      if (length(values$activity_log) > 50) {
+        values$activity_log <- tail(values$activity_log, 50)
+      }
+    }
+    
+    # Scraping function
+    scrape_advanced <- function(url) {
+      require(rvest)
+      require(httr2)
+      
+      # Fetch with explicit HTTP/1.1
+      response <- request(url) %>%
+        req_user_agent("ProCogiaGPT/1.0 Research Bot") %>%
+        req_options(http_version = 1.1) %>%
+        req_timeout(30) %>%
+        req_retry(max_tries = 3) %>%
+        req_perform()
+      
+      # Parse HTML
+      page <- response %>% resp_body_html()
+      
+      # Extract title
+      title <- page %>% 
+        html_element("title, h1") %>% 
+        html_text2() %>% 
+        gsub("\\s+", " ", .) %>% 
+        trimws()
+      
+      # Extract main content
+      main_content <- page %>% 
+        html_element("article, main, .content, .post-content, [role='main']") %>% 
+        html_text2()
+      
+      if (is.na(main_content) || nchar(main_content) < 100) {
+        main_content <- page %>% 
+          html_elements("p") %>% 
+          html_text2() %>% 
+          paste(collapse = "\n\n")
+      }
+      
+      list(
+        url = url,
+        title = title,
+        content = main_content,
+        scraped_at = Sys.time()
+      )
+    }
+    
+    # Derive username
+    derive_username <- function() {
+      session$user %||%
+        Sys.getenv("CONNECT_USERNAME") %||%
+        Sys.getenv("USER") %||%
+        Sys.getenv("USERNAME") %||%
+        "anonymous"
+    }
+    
+    # Initialize uploader field
+    observe({
+      updateTextInput(session, "uploader", value = derive_username())
+    })
+    
+    # Example URL handlers
+    observeEvent(input$example_1, {
+      updateTextInput(session, "url_input", 
+                     value = "https://en.wikipedia.org/wiki/Artificial_intelligence")
+    })
+    
+    observeEvent(input$example_2, {
+      updateTextInput(session, "url_input", 
+                     value = "https://github.com/microsoft/autogen/blob/main/README.md")
+    })
+    
+    observeEvent(input$example_3, {
+      updateTextInput(session, "url_input", 
+                     value = "https://www.reuters.com/technology/artificial-intelligence/")
+    })
+    
+    # Main scraping logic
+    observeEvent(input$scrape_btn, {
+      req(input$url_input)
+      
+      url <- trimws(input$url_input)
+      
+      # Validate URL
+      if (!grepl("^https?://", url)) {
+        values$status_message <- "Please enter a valid URL starting with http:// or https://"
+        values$status_type <- "error"
+        add_log(paste("Invalid URL provided:", url))
+        return()
+      }
+      
+      # Start scraping
+      values$status_message <- "Scraping webpage content..."
+      values$status_type <- "info"
+      add_log(paste("Starting scrape of:", url))
+      
+      tryCatch({
+        scrape_result <- scrape_advanced(url)
+        
+        # Check if scraping returned results
+        if (is.null(scrape_result) || is.null(scrape_result$content)) {
+          stop("Scraping returned no results. The site may block automated access.")
+        }
+        
+        # Extract domain
+        domain <- gsub("https?://([^/]+).*", "\\1", url)
+        
+        # Store content and metadata
+        values$scraped_content <- scrape_result$content
+        values$scraped_metadata <- list(
+          url = url,
+          domain = domain,
+          title = scrape_result$title,
+          scraped_at = scrape_result$scraped_at,
+          content_length = nchar(scrape_result$content)
+        )
+        
+        # Update UI fields
+        updateTextInput(session, "doc_title", value = scrape_result$title)
+        
+        # Pre-populate tags
+        default_tags <- paste(
+          "web-scraped",
+          gsub("[^a-zA-Z0-9]", "-", tolower(domain)),
+          format(Sys.Date(), "%Y-%m"),
+          sep = ", "
+        )
+        updateTextInput(session, "tags", value = default_tags)
+        
+        # Update status
+        values$status_message <- paste0(
+          "Successfully scraped ", 
+          nchar(scrape_result$content), 
+          " characters from ", 
+          domain
+        )
+        values$status_type <- "success"
+        values$content_available <- TRUE
+        
+        add_log(paste(
+          "Scraping completed. Content length:", 
+          nchar(scrape_result$content), 
+          "characters"
+        ))
+        
+        # Reset upload status
+        values$upload_complete <- FALSE
+        values$upload_results <- NULL
+        
+      }, error = function(e) {
+        error_msg <- conditionMessage(e)
+        values$status_message <- paste("Scraping failed:", error_msg)
+        values$status_type <- "error"
+        values$content_available <- FALSE
+        
+        add_log(paste("Scraping failed:", error_msg))
+        
+        showNotification(
+          paste("Could not scrape URL:", error_msg),
+          type = "error",
+          duration = 8
+        )
+      })
+    })
+    
+    # Upload to Knowledge Base
+    observeEvent(input$upload_btn, {
+      req(values$scraped_content, input$doc_title, input$tags, input$uploader)
+      
+      # Validation
+      if (!nzchar(input$doc_title)) {
+        showNotification("Please enter a document title", type = "error", duration = 5)
+        return()
+      }
+      
+      if (!nzchar(input$tags)) {
+        showNotification("Please enter some tags", type = "error", duration = 5)
+        return()
+      }
+      
+      if (!nzchar(input$uploader)) {
+        showNotification("Uploader name is required", type = "error", duration = 5)
+        return()
+      }
+      
+      values$status_message <- "Uploading to Knowledge Base..."
+      values$status_type <- "info"
+      add_log("Starting upload to Knowledge Base")
+      
+      tryCatch({
+        # Parse extra metadata helper
+        parse_extra <- function(txt) {
+          if (!nzchar(txt)) return(list())
+          lines <- strsplit(txt, "\n")[[1]]
+          lines <- trimws(lines[nzchar(lines)])
+          res <- lapply(lines, function(line) {
+            kv <- strsplit(line, "=", fixed = TRUE)[[1]]
+            if (length(kv) < 2) return(NULL)
+            key <- trimws(kv[1])
+            val <- trimws(paste(kv[-1], collapse = "="))
+            if (grepl("^(true|false)$", tolower(val))) val <- tolower(val) == "true"
+            else if (grepl("^[0-9]+(\\.[0-9]+)?$", val)) val <- as.numeric(val)
+            else if (grepl(",", val)) val <- trimws(strsplit(val, ",")[[1]])
+            setNames(list(val), key)
+          })
+          Reduce(function(a, b) modifyList(a, b), Filter(Negate(is.null), res), init = list())
+        }
+        
+        # Build metadata
+        meta_named <- list(
+          title = input$doc_title,
+          uploader = input$uploader,
+          doctype = input$doctype,
+          published = isTRUE(input$published),
+          source_url = values$scraped_metadata$url,
+          source_domain = values$scraped_metadata$domain,
+          scraped_at = as.character(values$scraped_metadata$scraped_at),
+          tags = trimws(strsplit(input$tags, ",")[[1]])
+        )
+        
+        # Add optional fields
+        if (nzchar(input$project)) meta_named$project <- input$project
+        if (!is.na(input$version)) meta_named$version <- input$version
+        
+        # Merge extra metadata
+        meta_named <- modifyList(meta_named, parse_extra(input$extra_kv))
+        
+        add_log("Metadata prepared")
+        
+        # Get AWS clients
+        s3 <- paws.storage::s3(config = list(region = region))
+        bed <- paws.machine.learning::bedrockagent(region = region)
+        
+        # Get data source type
+        ds <- bed$get_data_source(knowledgeBaseId = kb_id, dataSourceId = ds_id)$dataSource
+        ds_type <- tryCatch({
+          t <- ds$dataSourceConfiguration$type
+          if (is.character(t) && length(t) == 1 && nzchar(t)) t
+          else if (!is.null(ds$dataSourceConfiguration$s3Configuration)) "S3"
+          else if (!is.null(ds$dataSourceConfiguration$customConfiguration)) "CUSTOM"
+          else NA_character_
+        }, error = function(e) NA_character_)
+        
+        add_log(paste("Data source type detected:", ds_type))
+        
+        if (is.na(ds_type)) {
+          stop("Unable to determine data source type")
+        }
+        
+        # Create temp file
+        temp_file <- tempfile(fileext = ".txt")
+        writeLines(values$scraped_content, temp_file)
+        
+        # Use the SAME prefix as KB Upload so files end up in the monitored location
+        key_prefix <- "kb/uploads/"  # MUST match the data source configuration
+        safe_title <- gsub("[^a-zA-Z0-9._-]", "_", basename(input$doc_title))
+        key <- paste0(key_prefix, uuid::UUIDgenerate(), "_", safe_title, ".txt")
+        
+        if (identical(ds_type, "S3")) {
+          add_log("Using S3 upload method")
+          
+          # Upload content
+          s3$put_object(
+            Bucket = bucket,
+            Key = key,
+            Body = readBin(temp_file, "raw", n = file.info(temp_file)$size)
+          )
+          content_uri <- sprintf("s3://%s/%s", bucket, key)
+          add_log(paste("Content uploaded to:", content_uri))
+          
+          # Upload metadata
+          meta_key <- paste0(key, ".metadata.json")
+          meta_json <- jsonlite::toJSON(
+            list(metadataAttributes = meta_named),
+            auto_unbox = TRUE, null = "null", pretty = FALSE
+          )
+          s3$put_object(
+            Bucket = bucket,
+            Key = meta_key,
+            Body = charToRaw(meta_json)
+          )
+          meta_uri <- sprintf("s3://%s/%s", bucket, meta_key)
+          add_log(paste("Metadata uploaded to:", meta_uri))
+          
+          # Ingest
+          add_log("Calling ingest_knowledge_base_documents API")
+          resp <- bed$ingest_knowledge_base_documents(
+            knowledgeBaseId = kb_id,
+            dataSourceId = ds_id,
+            documents = list(list(
+              content = list(
+                dataSourceType = "S3",
+                s3 = list(s3Location = list(uri = content_uri))
+              ),
+              metadata = list(
+                type = "S3_LOCATION",
+                s3Location = list(uri = meta_uri)
+              )
+            ))
+          )
+          
+          dd <- resp$documentDetails[[1]]
+          add_log(paste("Status:", dd$status %||% "Unknown"))
+          
+          result_df <- data.frame(
+            Field = c("Title", "S3 URI", "Metadata URI", "Status", "Updated At", "KB ID", "DS ID"),
+            Value = c(
+              input$doc_title,
+              content_uri,
+              meta_uri,
+              dd$status %||% "Unknown",
+              as.character(dd$updatedAt %||% Sys.time()),
+              kb_id,
+              ds_id
+            ),
+            stringsAsFactors = FALSE
+          )
+          
+        } else if (identical(ds_type, "CUSTOM")) {
+          add_log("Using CUSTOM inline upload")
+          
+          # Build inline attributes
+          kb_build_inline_attributes <- function(lst) {
+            if (length(lst) == 0) return(list())
+            to_attr <- function(k, v) {
+              val <- if (is.logical(v)) list(type = "BOOLEAN", booleanValue = as.logical(v))
+              else if (is.numeric(v)) list(type = "NUMBER", numberValue = as.numeric(v))
+              else if (is.character(v) && length(v) > 1) list(type = "STRING_LIST", stringListValue = as.character(v))
+              else list(type = "STRING", stringValue = as.character(v))
+              list(key = k, value = val)
+            }
+            mapply(to_attr, names(lst), lst, SIMPLIFY = FALSE)
+          }
+          
+          inline_attrs <- kb_build_inline_attributes(meta_named)
+          bytes <- readBin(temp_file, "raw", n = file.info(temp_file)$size)
+          
+          resp <- bed$ingest_knowledge_base_documents(
+            knowledgeBaseId = kb_id,
+            dataSourceId = ds_id,
+            documents = list(list(
+              content = list(
+                dataSourceType = "CUSTOM",
+                custom = list(
+                  sourceType = "IN_LINE",  # Fixed: was "INLINE", must be "IN_LINE"
+                  inlineContent = list(
+                    type = "BYTE",
+                    byteContent = list(
+                      mimeType = "text/plain",
+                      data = bytes
+                    )
+                  ),
+                  customDocumentIdentifier = list(id = paste0("url-scraped-", uuid::UUIDgenerate()))
+                )
+              ),
+              metadata = list(
+                type = "IN_LINE_ATTRIBUTE",
+                inlineAttributes = inline_attrs
+              )
+            ))
+          )
+          
+          dd <- resp$documentDetails[[1]]
+          add_log(paste("Status:", dd$status %||% "Unknown"))
+          
+          result_df <- data.frame(
+            Field = c("Title", "Identifier", "Status", "Updated At", "KB ID", "DS ID"),
+            Value = c(
+              input$doc_title,
+              dd$identifier$custom$id %||% "Unknown",
+              dd$status %||% "Unknown",
+              as.character(dd$updatedAt %||% Sys.time()),
+              kb_id,
+              ds_id
+            ),
+            stringsAsFactors = FALSE
+          )
+        } else {
+          stop("Unsupported data source type: ", ds_type)
+        }
+        
+        # Clean up
+        unlink(temp_file)
+        
+        # Success
+        values$upload_complete <- TRUE
+        values$upload_results <- result_df
+        values$status_message <- paste(
+          "Successfully uploaded to Knowledge Base!",
+          "\nDocuments are being ingested automatically and will be searchable in 1-5 minutes."
+        )
+        values$status_type <- "success"
+        
+        add_log("Upload completed successfully")
+        add_log("Documents are being ingested automatically by AWS Bedrock")
+        
+        showNotification(
+          paste0("Successfully uploaded '", input$doc_title, "' to Knowledge Base!"),
+          type = "message",
+          duration = 5
+        )
+        
+      }, error = function(e) {
+        error_msg <- conditionMessage(e)
+        values$status_message <- paste("Upload failed:", error_msg)
+        values$status_type <- "error"
+        add_log(paste("Upload failed:", error_msg))
+        
+        showNotification(
+          paste("Upload failed:", error_msg),
+          type = "error",
+          duration = 8
+        )
+      })
+    })
+    
+    # Output handlers
+    output$status_messages <- renderUI({
+      req(values$status_message)
+      
+      status_class <- paste0("scrape-status-", values$status_type)
+      icon_name <- if (values$status_type == "success") "check-circle"
+      else if (values$status_type == "error") "exclamation-triangle"
+      else "info-circle"
+      
+      div(
+        class = paste("scrape-status", status_class),
+        icon(icon_name),
+        " ",
+        values$status_message
+      )
+    })
+    
+    output$content_preview <- renderText({
+      req(values$scraped_content)
+      
+      if (nchar(values$scraped_content) > 1000) {
+        paste0(substr(values$scraped_content, 1, 1000), "\n\n... [Content truncated. Full content will be uploaded]")
+      } else {
+        values$scraped_content
+      }
+    })
+    
+    output$result_table <- renderTable({
+      req(values$upload_results)
+      values$upload_results
+    }, striped = TRUE, hover = TRUE, bordered = TRUE)
+    
+    output$activity_log <- renderText({
+      if (length(values$activity_log) == 0) {
+        "No activity yet. Enter a URL and click 'Scrape URL' to begin."
+      } else {
+        paste(rev(values$activity_log), collapse = "\n")
+      }
+    })
+    
+    # Conditional panel outputs
+    output$content_available <- reactive({
+      values$content_available
+    })
+    outputOptions(output, "content_available", suspendWhenHidden = FALSE)
+    
+    output$upload_complete <- reactive({
+      values$upload_complete
+    })
+    outputOptions(output, "upload_complete", suspendWhenHidden = FALSE)
+    
+    return(values)
+  })
+}
+
+----- FILE: nepc_gpt_module.R -----
+
+# modules/nepc_gpt_module.R
+nepc_gpt_ui <- function(id){
+  ns <- NS(id)
+  tagList(
+    # Header
+    div(
+      class = "app-header",
+      style = "text-align: center;",
+      div(class = "brand", h1("NEPC AI in a Box (R + Shiny)")),
+      tags$hr(style = "border: 1px solid #003366; margin: 0;"),
+      div(style = "margin-bottom: 20px;")  
+    ),
+
+    sidebarLayout(
+      sidebarPanel(width = 4,
+        h4("Settings"),
+        mod_settings_ui(ns("settings")),   # namespaced
+        tags$hr(),
+        h4("Status"),
+        mod_status_ui(ns("status")),       # namespaced
+        tags$hr(),
+        div(class="meta",
+            "KB Direct Ingestion uses AWS_KB_ID, AWS_DS_ID, KB_BUCKET, and AWS_DEFAULT_REGION."
+        )
+      ),
+      mainPanel(width = 8,
+        tabsetPanel(id = ns("gpt_tabs"),   # namespaced
+          tabPanel("Shiny Chat", value = "chat",
+            mod_shiny_chat_ui(ns("shiny_chat"))   # namespaced
+          ),
+          tabPanel("Retrieve", value = "retrieve", 
+            mod_retrieve_ui(ns("retrieve"))   # namespaced
+          ),
+          tabPanel("KB Upload", value = "upload",
+            if (exists("mod_kb_direct_ingest_ui")) {
+              mod_kb_direct_ingest_ui(ns("ingest"), title = "Upload to KB (Direct Ingestion)")
+            } else {
+              div("KB upload module not available.")
+            }
+          ),
+          tabPanel("URL Scraper", mod_url_scrape_ui(ns("url_scraper")))
+        )
+      )
+    )
+  )
+}
+
+
+
+nepc_gpt_server <- function(id, model_choices, model_label_map){
+  moduleServer(id, function(input, output, session){
+    # output$out <- renderText({ req(input$go); paste("You asked:", input$prompt) })
+    r <- reactiveValues(
+      client = NULL, connected = FALSE,
+      messages = list(), last_reply = "", retrieval_df = NULL
+    )
+
+    mod_settings_server("settings", model_choices, aws_region, kb_id, state = r)
+    mod_status_server("status", state = r)
+    mod_shiny_chat_server("shiny_chat", state=r)
+
+    mod_retrieve_server("retrieve", state = r)
+
+    observeEvent(TRUE, {
+      missing <- c(
+        if (!nzchar(kb_id))      "AWS_KB_ID",
+        if (!nzchar(ds_id))      "AWS_DS_ID",
+        if (!nzchar(kb_bucket))  "KB_BUCKET"
+      )
+      if (length(missing)) {
+        showNotification(
+          paste("Missing required env vars for KB Upload:", paste(missing, collapse = ", ")),
+          type = "warning", duration = 8
+        )
+      }
+    }, once = TRUE)
+    
+    mod_kb_direct_ingest_server("ingest", kb_id, ds_id, kb_bucket, aws_region)
+
+    mod_url_scrape_server("url_scraper", kb_id, ds_id, kb_bucket, aws_region)
+
+  })
+}
